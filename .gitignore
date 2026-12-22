@@ -1,0 +1,12 @@
+# Local build outputs and separately installed CLI
+/dist/
+/AgentDuo.app/
+/bin/agy
+/verification.png
+
+# Generated artifacts and local editor state
+__pycache__/
+*.py[cod]
+/benchmarks/runs/
+/.idea/
+.DS_Store

@@ -1,0 +1,92 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentDuo</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="markdown.css"></head><body>
+<div id="grip"></div>
+<aside>
+<div class="brand"><div class="logo"><i data-icon="pair"></i></div>AgentDuo</div>
+<button id="new"><i data-icon="plus"></i>新建任务<kbd>⌘ N</kbd></button>
+<label class="find"><i data-icon="search"></i><input id="find" placeholder="搜索项目或任务" aria-label="搜索项目或任务"></label>
+<button id="reviewJump" hidden><i data-icon="shield"></i>有命令待审批</button>
+<div id="recent">项目</div><div id="list"></div>
+<button id="sample"><i data-icon="pair"></i>查看协作示例 <small>只读</small></button><div class="connections"><div class="section">本机连接<button id="refresh" title="刷新连接和模型列表"><i data-icon="reload"></i></button></div>
+<div class="agent"><b class="avatar codex"></b>Codex<button class="status" id="codex">检测中</button></div>
+<div class="agent"><b class="avatar agy"></b>Antigravity<button class="status" id="agy">检测中</button></div>
+</div></aside>
+<main>
+<header><div id="caption">新建任务</div><span class="stretch"></span>
+<button class="secondary" id="exportMD" hidden title="将已保存的全部对话导出为 .md 文件"><i data-icon="download"></i>导出 Markdown</button>
+<button class="secondary" id="logs" hidden><i data-icon="history"></i>会话记录</button>
+<button id="help" title="使用说明"><i data-icon="help"></i></button></header>
+<div id="welcome">
+<div class="duet">
+<svg viewBox="0 0 202 90" width="202" height="90" fill="none" aria-hidden="true">
+<defs><linearGradient id="alo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#83a9ff"/><stop offset="1" stop-color="#4839eb"/></linearGradient><linearGradient id="blo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#55ddd7"/><stop offset="1" stop-color="#037f98"/></linearGradient></defs>
+<path d="M22 49 Q98 -19 178 43 M33 43 Q96 107 173 36" stroke="#adb5db" stroke-width="1.4" stroke-dasharray="3 5"/>
+<circle cx="42" cy="31" r="3" fill="#b2acf4"/><circle cx="159" cy="55" r="3" fill="#7adad0"/>
+<g transform="rotate(-9 83 45)"><rect x="49" y="10" width="61" height="61" rx="20" fill="url(#alo)" stroke="white" stroke-width="3"/>
+<path d="m68 33 9 8-9 8m13 0h10" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="rotate(10 124 47)"><rect x="94" y="20" width="60" height="60" rx="20" fill="url(#blo)" stroke="white" stroke-width="3"/>
+<path d="M108 60 Q114 60 118 47 C122 34 127 34 131 47 Q135 60 140 60" stroke="white" stroke-width="4.2" stroke-linecap="round"/></g></svg></div>
+<h1 id="headline">这次一起解决什么？</h1><p id="intro">Codex 和 Antigravity 轮流执行，互相复核后交付。</p>
+</div>
+<div id="ribbon" hidden><nav><button class="chosen" data-tab="talk">全部讨论</button><button data-tab="result">交付结果</button><button data-tab="wire">原始通信</button></nav><div id="state"></div></div>
+<div id="stream" hidden><div id="messages"></div><div id="live" aria-label="实时回复" hidden></div></div>
+<section id="bottom">
+<div id="editor"><div id="attached"></div>
+<textarea id="task" rows="3" aria-label="任务内容" placeholder="描述任务、预期结果和需要遵守的限制…"></textarea>
+<footer><button id="folder" title="选择项目文件夹" aria-haspopup="dialog"><i data-icon="folder"></i><span>工作目录</span><small hidden></small></button><button id="attach" title="附加完整文本文件"><i data-icon="clip"></i></button>
+<div id="context"></div><div class="stretch"></div>
+<button type="button" id="modelToggle" aria-controls="modelPanel" aria-expanded="false" aria-haspopup="dialog">
+<span class="model-badges"><b class="avatar codex" id="codexBadge"></b><b class="avatar agy" id="agyBadge"></b></span>
+<span id="modelMode">双方协作</span><span id="modelBrief"></span><i data-icon="down"></i>
+</button>
+<div id="modelPanel" role="dialog" aria-label="选择参与者、模型和思考强度" hidden>
+<div id="routing">
+<div id="participants" role="group" aria-label="本轮参与者">
+<button data-participants="both" aria-pressed="true"><i data-icon="pair"></i>双方协作</button>
+<button data-participants="codex" aria-pressed="false">仅 Codex</button>
+<button data-participants="agy" aria-pressed="false">仅 Antigravity</button>
+</div>
+<span id="calls" aria-live="polite"></span>
+</div>
+<div id="models">
+<div class="agentModels" id="codexSettings" role="group" aria-label="Codex">
+<label class="model"><b class="avatar codex"></b>Codex<select id="codexModel" aria-label="Codex 模型"></select><i data-icon="down"></i></label>
+<label class="model effort">思考强度<select id="codexEffort" aria-label="Codex 思考强度"></select><i data-icon="down"></i></label>
+</div>
+<div class="agentModels" id="agySettings" role="group" aria-label="Antigravity">
+<label class="model"><b class="avatar agy"></b>Antigravity<select id="agyModel" aria-label="Antigravity 模型"></select><i data-icon="down"></i></label>
+<label class="model effort">思考强度<select id="agyEffort" aria-label="Antigravity 思考强度"></select><i data-icon="down"></i></label>
+</div>
+</div>
+<div id="modelActions"><label id="sync" hidden><input type="checkbox" id="shareHistory"><span id="syncLabel"></span></label>
+<button type="button" id="modelDone">完成</button></div>
+</div>
+<label class="choose" id="leader"><span>主持</span><select id="lead" aria-label="主持人"><option value="codex">Codex</option><option value="agy">Antigravity</option></select><i data-icon="down"></i></label>
+<div id="permissions">
+<button type="button" id="mode" aria-haspopup="dialog" aria-expanded="false" aria-controls="accessMenu"><i data-icon="shield"></i><span></span><i data-icon="down"></i></button>
+<div id="accessMenu" role="dialog" aria-label="选择工作权限" hidden>
+<div id="accessTitle"></div>
+<button data-mode="discuss"><span><strong>只读分析</strong><small>查看文件、分析和回答问题，不修改项目。</small></span></button>
+<button data-mode="edit"><span><strong>项目内编辑</strong><small>仅主持人可修改所选目录，额外命令权限逐次确认。</small></span></button>
+<button data-mode="full"><span><strong>完全访问</strong><small>参与者均可修改项目外文件、联网和执行命令。无需逐次确认。改文件建议选串行。</small></span></button>
+</div></div>
+<button id="send" title="发送 (Enter)" aria-label="派发任务" aria-keyshortcuts="Enter"><i data-icon="up"></i></button>
+</footer></div>
+<div id="notes"><span id="notice">任务及附件原文将发给双方，历史记录保存在本机。</span><span id="shortcuts">Enter 发送 · Shift + Enter 换行</span>
+<div id="schedule" role="group" aria-label="双方执行方式">
+<button type="button" data-schedule="parallel" title="双方同时分析，适合问答、查看截图和比较方案"><i data-icon="parallel"></i>并行</button>
+<button type="button" data-schedule="serial" title="双方依次执行，适合修改文件和运行脚本"><i data-icon="serial"></i>串行</button>
+</div></div>
+<div id="examples"><button data-preset="review"><i data-icon="code"></i>审查代码</button><button data-preset="compare"><i data-icon="split"></i>对比方案</button><button data-preset="design"><i data-icon="list"></i>设计测试</button></div></section>
+<div id="sampleFooter" hidden>这是只读协作示例，查看时不会调用模型。<button class="secondary" id="try">发起自己的任务</button></div>
+<section id="approval" hidden aria-label="命令审批" aria-live="polite"></section>
+<div id="activity" hidden><span id="pulse"></span><span id="progress"></span><button id="stop">停止任务</button></div>
+</main>
+<div id="cover" hidden><section id="panel" role="dialog" aria-modal="true"><button id="close" title="关闭"><i data-icon="close"></i></button><div id="info"></div></section></div>
+<div id="toast" hidden></div>
+<script src="vendor/markdown-it.min.js"></script>
+<script src="vendor/highlight.min.js"></script>
+<script src="markdown.js"></script>
+<script src="app.js"></script></body></html>

@@ -1,0 +1,106 @@
+/* Local to assistant replies. Plain user input and wire records keep their whitespace. */
+.text.markdown {
+  --md-muted:#626875;
+  --md-line:#e5e6ea;
+  --md-mono:ui-monospace,"SF Mono",Menlo,monospace;
+  color:#23252b;
+  font-size:15.5px;
+  line-height:1.72;
+  white-space:normal;
+  word-break:normal;
+  overflow-wrap:anywhere;
+}
+.markdown :is(p,ul,ol,blockquote,.md-table,.md-code) {margin:0 0 14px}
+.markdown p {color:inherit;line-height:inherit}
+.markdown :is(h1,h2,h3,h4,h5,h6) {
+  color:#191b20;font-weight:650;letter-spacing:-.02em;line-height:1.42;
+  margin:1.3em 0 .5em;scroll-margin-top:18px
+}
+.markdown h1 {font-size:1.48em}
+.markdown h2 {font-size:1.28em}
+.markdown h3 {font-size:1.12em}
+.markdown :is(h4,h5,h6) {font-size:1em}
+.markdown strong {font-weight:640;color:inherit}
+.markdown s {color:var(--md-muted)}
+.markdown hr {border:0;border-top:1px solid var(--md-line);margin:22px 0}
+.markdown :is(ol,ul) {padding-inline-start:1.65em}
+.markdown li {padding-inline-start:.18em;margin:5px 0}
+.markdown li::marker {font-variant-numeric:tabular-nums;color:#444a56}
+.markdown li :is(ol,ul,p) {margin:5px 0}
+.markdown li :is(.md-code,.md-table) {margin:10px 0 16px}
+.markdown li.md-task {list-style:none}
+.markdown .md-check {
+  display:inline-grid;place-items:center;width:15px;height:15px;
+  margin-left:-23px;margin-right:8px;border:1.4px solid #adb2bf;border-radius:4px;
+  font:700 11px/1 -apple-system,sans-serif;vertical-align:middle;transform:translateY(-1px)
+}
+.markdown .md-check.checked {background:#267665;border-color:#267665;color:white}
+.markdown blockquote {border-inline-start:3px solid #d6d9df;padding:0 0 0 15px;color:#515762}
+.markdown :is(a,.md-link) {
+  display:inline;color:#265eae;text-decoration:underline;text-decoration-color:#a7bfdf;
+  text-underline-offset:3px;text-decoration-thickness:1px;white-space:normal;
+  font:inherit;text-align:inherit;overflow-wrap:anywhere;border-radius:3px;padding:0;
+}
+.markdown :is(a,.md-link):hover {color:#174b99;text-decoration-color:currentColor}
+.markdown .md-file {font-weight:500}
+.markdown .md-location {font-size:.87em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#panel.file-preview {width:min(820px,calc(100% - 70px))}
+.file-preview h2 {padding-right:32px;overflow-wrap:anywhere;font-size:17px}
+.file-preview .file-path {margin:-9px 0 14px;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
+.file-preview .warning {margin-bottom:14px}
+.source-lines {
+  position:relative;overflow:auto;max-height:49vh;padding:8px 0;margin:0 0 12px;
+  border-radius:10px;border:1px solid var(--border);background:#f8f9fb;
+  font:13px/1.72 ui-monospace,Menlo,monospace;tab-size:4;user-select:text;-webkit-user-select:text
+}
+.source-lines>div {position:relative;padding:1px 14px 1px 70px;white-space:pre-wrap;overflow-wrap:anywhere}
+.source-lines>div::before {
+  content:attr(data-line);position:absolute;left:0;width:55px;text-align:right;
+  color:#848998;font-size:12px;user-select:none;-webkit-user-select:none
+}
+.source-lines .cited {background:#ebebff;box-shadow:inset 3px 0 0 #8378e8}
+.source-lines .cited::before {color:#5147ad}
+.markdown code {font-family:var(--md-mono);font-size:.87em;font-variant-ligatures:none}
+.markdown :not(pre)>code {
+  padding:.13em .36em;background:#f0f1f3;color:#282a31;border-radius:5px;
+  white-space:break-spaces;box-decoration-break:clone;-webkit-box-decoration-break:clone
+}
+.markdown :is(a,.md-link) code {color:inherit}
+.markdown .md-code {border:1px solid #e4e5e9;background:#f8f9fb;border-radius:14px;overflow:hidden;min-width:0}
+.markdown .md-code-bar {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:8px 10px 8px 16px;color:var(--md-muted);font-size:12px;
+  background:#f1f2f5;user-select:none;-webkit-user-select:none
+}
+.markdown .md-code-bar span {font-family:var(--md-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.markdown .md-copy {gap:5px;font-weight:500;padding:4px 6px;flex:none}
+.markdown .md-copy svg {width:14px;height:14px}
+.markdown pre {
+  overflow-x:auto;margin:0;border-radius:0;background:transparent;padding:15px 16px;
+  font:13px/1.65 var(--md-mono);tab-size:4;white-space:pre;overflow-wrap:normal;
+}
+.markdown pre>code {font:inherit;color:#24292f}
+.markdown .md-table {overflow-x:auto;max-width:100%;padding-bottom:2px}
+.markdown table {width:100%;border-spacing:0;border-collapse:collapse;font-size:.94em;line-height:1.58}
+.markdown :is(td,th) {
+  text-align:left;vertical-align:top;padding:10px 14px;min-width:6.5em;
+  font-variant-numeric:tabular-nums;border-bottom:1px solid var(--md-line)
+}
+.markdown th {font-weight:620;color:#24262c;border-bottom-color:#cdd0d9}
+.markdown tr>:first-child {padding-left:2px}
+.markdown tr>:last-child {padding-right:2px}
+.markdown tr:hover td {background:#f8f9fb}
+.markdown .md-center {text-align:center}
+.markdown .md-right {text-align:right}
+.markdown>:first-child,.markdown blockquote>:first-child {margin-top:0}
+.markdown>:last-child,.markdown blockquote>:last-child {margin-bottom:0}
+
+/* Light syntax palette */
+.markdown :is(.hljs-keyword,.hljs-selector-tag,.hljs-doctag,.hljs-meta .hljs-keyword) {color:#b32343}
+.markdown :is(.hljs-title,.hljs-section,.hljs-title.function_,.hljs-selector-class) {color:#7546b9}
+.markdown :is(.hljs-string,.hljs-regexp,.hljs-meta .hljs-string) {color:#085d51}
+.markdown :is(.hljs-number,.hljs-literal,.hljs-attr,.hljs-attribute,.hljs-symbol,.hljs-variable.constant_) {color:#075fae}
+.markdown :is(.hljs-built_in,.hljs-type,.hljs-title.class_,.hljs-variable.language_) {color:#92400e}
+.markdown :is(.hljs-comment,.hljs-quote,.hljs-meta) {color:#686f7b}
+.markdown .hljs-addition {color:#186138;background:#dafbe1}
+.markdown .hljs-deletion {color:#a7222f;background:#ffebe9}

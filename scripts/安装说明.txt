@@ -1,0 +1,35 @@
+AgentDuo  ·  macOS 本机测试版
+
+将 AgentDuo.app 拖到 Applications，推出磁盘映像，再从“应用程序”启动。
+本包采用 macOS 本地 Ad Hoc 签名，未经 Apple 公证。请仅使用来源可信且校验无误的副本。
+如系统提示无法验证开发者，请参阅 Apple 说明 https://support.apple.com/zh-cn/102445
+
+运行环境
+• 最低编译目标为 macOS 13。请使用与 Mac 芯片匹配的版本。
+• 需要 Python 3.9 或更新版本。可在终端运行 /usr/bin/python3 --version 检查。
+  若缺少开发工具，可运行 xcode-select --install。也支持 Homebrew 安装的 Python 3。
+• AgentDuo 没有单独的账号。无需预先打开 Codex 或 Antigravity 桌面 App。
+
+首次使用
+• 不安装任何 Agent 即可查看模拟示例和本机已有记录。
+• 使用 Codex 时，请单独安装 Codex CLI，在终端执行 codex login。
+  https://github.com/openai/codex
+• 使用 Antigravity 时，请安装 Antigravity CLI，在终端执行 agy 并按提示登录。
+  https://antigravity.google/docs/getting-started/
+• 返回 AgentDuo，点左下角刷新。只有一个 CLI 就绪时，点击输入框底部的“双方协作”，
+  手动改选“仅 Codex”或“仅 Antigravity”。双方协作需要两个 CLI 都已登录。
+• Enter 发送，Shift + Enter 换行。发送后可查看每一方的实时回复、操作状态和用时。
+• 点击输入框左下方的文件夹可多选。左侧按主文件夹归组，点项目旁的加号新建任务。
+• 新对话默认选中“完全访问”。确认后，本轮所有参与者均可在沙盒外执行命令、联网、修改项目外文件，
+  无需逐条确认。只有在信任任务、项目和附件时才开启。系统和组织的限制仍然适用。
+• 双方协作时，点输入框下方的“并行”或“串行”。新对话默认串行，追问沿用上次选择。
+  并行适合问答、分析截图。完全访问下双方都有写权限，修改文件请选串行。
+• 点发送按钮旁的权限菜单，可改为“只读分析”或“项目内编辑”。运行中切换在下轮生效。
+  项目内编辑需要 Codex app-server 或 Antigravity ACP。审批命令前请核对完整命令及目录。
+• 如终端找得到命令但应用找不到，请确认可执行文件在 ~/.local/bin、/opt/homebrew/bin
+  或 /usr/local/bin 中。具体模型和调用权限取决于当前账号。
+
+数据说明
+安装包不含模型、第三方 CLI、登录令牌或私人对话。示例由程序生成。
+提交任务时，选中的 CLI 会收到本轮任务和附件全文，并使用本机登录账号的额度。
+本机任务记录保存在 ~/Library/Application Support/AgentDuo/ 下。
