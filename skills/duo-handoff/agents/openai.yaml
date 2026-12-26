@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentDuo 对话交接"
+  short_description: "将当前 Codex 对话原文与任务进度交给 AgentDuo 双方继续执行"
+  default_prompt: "使用 $duo-handoff 把本对话的完整可见文字和任务进度交给 AgentDuo，继续完成剩余工作。"

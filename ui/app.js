@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 const names={codex:'Codex',agy:'Antigravity',user:'你'};
 const statusLabels={running:'协作中',done:'已完成',stopped:'已停止',attention:'待确认',failed:'未完成'};
 const shapes={
+ sidebar:'M5 4h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 4ZM9 4v16m-4-12h1m-1 4h1',
+ compose:'M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M9 15l.7-3.7L18 3a2.1 2.1 0 0 1 3 3l-8.3 8.3L9 15Zm8-11 3 3',
  parallel:'M3 7h17m-4-4 4 4-4 4M3 17h17m-4-4 4 4-4 4',
  serial:'M3 12h7m-4-4 4 4-4 4m7-4h8m-4-4 4 4-4 4',
  pair:'M14 5H8a5 5 0 0 0-5 5v9l4-4h3 M10 19h6a5 5 0 0 0 5-5V5l-4 4h-3a5 5 0 0 0-5 5',
@@ -21,7 +23,7 @@ const shapes={
  close:'m6 6 12 12M18 6 6 18',copy:'M9 9h11v11H9zM15 6V4H4v11h2',
  chat:'M4 5h16v12H9l-5 4z'
 };
-function icon(k){return '<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+shapes[k]+'"/></svg>'}
+function icon(k){return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+shapes[k]+'"/></svg>'}
 document.querySelectorAll('i[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 document.querySelectorAll('.avatar').forEach(e=>e.innerHTML=icon(e.classList[1]));
 function newEl(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e}
@@ -78,7 +80,7 @@ function toggleModels(open){
  $('modelPanel').hidden=!open;
  $('modelToggle').setAttribute('aria-expanded',String(open));
 }
-const narrowFooter=matchMedia('(max-width: 1000px)');
+const narrowFooter=matchMedia('(max-width: 1100px)');
 narrowFooter.addEventListener('change',modelSummary);
 function modelSummary(){
  const keys=participants(),solo=keys.length===1;
@@ -94,6 +96,7 @@ function modelSummary(){
    ?text.replace(/\bGPT-(\d+(?:\.\d+)*)-/gi,'$1 ').replace(/\bGemini \d+(?:\.\d+)*[ -]/gi,'')
    :text;
  $('modelToggle').title='选择参与者、模型和思考强度\n'+text;
+ $('modelToggle').setAttribute('aria-label',$('modelMode').textContent+'，'+text+'，选择参与者和模型');
  $('modelToggle').disabled=submitting;
 }
 function routing(){
@@ -104,6 +107,7 @@ function routing(){
  }
  $('models').classList.toggle('solo',solo);
  $('calls').textContent=solo?'直接回答 · 1 次调用':'讨论与验收 · 8–10 次调用';
+ $('welcome').dataset.speaker=choice;
  $('headline').textContent=solo?'想问 '+names[choice]+' 什么？':'这次一起解决什么？';
  const pending=keys.filter(k=>task?.pendingHistory?.includes(k));
  $('sync').hidden=!pending.length;
@@ -168,10 +172,23 @@ function modelLabel(model,effort){
  return (model||'跟随 CLI')+(effort?' · '+(effortNames[effort]||effort):'')
 }
 function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tid);tid=setTimeout(()=>$('toast').hidden=true,4300)}
-function hide(){ $('cover').hidden=true }
+let dialogOrigin;
+function hide(){
+ if($('cover').hidden)return;
+ $('cover').hidden=true;
+ for(const el of [$('sidebar'),document.querySelector('main')])el.inert=false;
+ if(dialogOrigin?.isConnected)dialogOrigin.focus({preventScroll:true});
+ dialogOrigin=null
+}
 function dialog(title){
  toggleModels(false);toggleAccess(false);
- const root=$('info');$('panel').classList.remove('file-preview');root.replaceChildren(newEl('h2','',title));$('cover').hidden=false;return root
+ if($('cover').hidden)dialogOrigin=document.activeElement;
+ const root=$('info'),heading=newEl('h2','',title);heading.id='dialogTitle';
+ $('panel').classList.remove('file-preview');root.replaceChildren(heading);
+ $('cover').hidden=false;
+ for(const el of [$('sidebar'),document.querySelector('main')])el.inert=true;
+ $('close').focus({preventScroll:true});$('panel').scrollTop=0;
+ return root
 }
 function previewFile(data){
  if(data.id!==selected)return;
@@ -197,6 +214,7 @@ function previewFile(data){
 function help(){
  const p=dialog('如何使用 AgentDuo');
  const sections=[
+ ['窗口与快捷键','⌘N 新建任务，⌘F 查找项目或任务，⌃⌘S 显示或隐藏侧栏。按 ⌘+ 或 ⌘− 调整对话字号，⌘0 还原。按回车发送，Shift + 回车换行。⇧⌘E 导出对话。'],
  ['选择本轮参与者','点击输入框底部的模型按钮，切换双方协作或单独提问，并调整模型和思考强度。选“仅 Codex”或“仅 Antigravity”只调用一次所选模型，另一端无需登录。'],
  ['并行或串行','在输入框下方手动选择。并行让双方同时分析，适合看截图和问答。串行让双方轮流执行，适合改文件。运行中切换在下轮生效。主持人综合交付，另一方独立验收。通常共调用 8 次，需修订时共 10 次。'],
  ['模型与思考强度','新任务使用 GPT-6.3-Astra 极高和 Gemini 4 Neon High。可为当前任务更换模型和强度，追问时会沿用上次选择。“跟随 CLI”沿用命令行设置。左下角的刷新按钮可更新列表。'],
@@ -298,6 +316,8 @@ function addFolders(paths){
 }
 function drawRows(){
  const root=$('list'), s=$('find').value.trim().toLowerCase();
+ const prior=root.contains(document.activeElement)?document.activeElement.dataset.ref:null;
+ const scroll=root.scrollTop;
  root.replaceChildren();
  const groups=new Map();
  for(const r of table){
@@ -317,23 +337,29 @@ function drawRows(){
    drawRows()
   },'project-toggle');
   toggle.title=key||'使用独立空目录的对话';toggle.setAttribute('aria-expanded',String(open));
+  toggle.dataset.ref='group:'+key;
   toggle.innerHTML=icon('down')+icon('folder');
   const label=newEl('span','',name);
   if(key&&labels.indexOf(name)!==labels.lastIndexOf(name))label.append(newEl('small','',' · '+baseName(key.slice(0,key.lastIndexOf('/'))||'/')));
   toggle.append(label,newEl('small','',String(matched.length)));
   const plus=action('',()=>projectTask(key),'project-add');
+  plus.dataset.ref='add:'+key;
   plus.title='在「'+name+'」新建任务';plus.setAttribute('aria-label',plus.title);plus.innerHTML=icon('plus');
   head.append(toggle,plus);group.append(head);
   if(open)for(const r of matched){
    const b=action('',()=>select(r.id),'row'+(selected===r.id?' selected':''));
+   b.dataset.ref=r.id;
+   if(selected===r.id)b.setAttribute('aria-current','page');
    b.append(newEl('span','',r.title));
-   if(!['done','stopped'].includes(r.status))b.append(newEl('em',r.status));
+   if(!['done','stopped'].includes(r.status))b.append(newEl('em',r.status,statusLabels[r.status]));
    b.title=r.title+' · '+statusLabels[r.status]+' · '+new Date(r.updated*1000).toLocaleString('zh-CN');
    group.append(b)
   }
   root.append(group)
  }
- if(!root.children.length)root.append(newEl('div','empty',s?'没有匹配的任务':'还没有任务记录'));
+ if(!root.children.length)root.append(newEl('div','empty',s?'没有匹配的任务':'新任务会按项目显示在这里。'));
+ root.scrollTop=scroll;
+ if(prior)[...root.querySelectorAll('[data-ref]')].find(b=>b.dataset.ref===prior)?.focus({preventScroll:true});
 }
 function inputs(){
  const lead=$('lead'), mode=selectedMode();
@@ -370,10 +396,15 @@ function inputs(){
  $('notice').classList.toggle('sharing',sharing);
  $('notice').classList.toggle('parallel-risk',!solo&&!serial&&mode==='full');
  $('send').disabled=submitting||(!task&&!newTaskDefaults)||!$('task').value.trim();
- $('task').style.height='';$('task').rows=task?1:3;
- if($('task').scrollHeight>$('task').clientHeight)$('task').style.height=$('task').scrollHeight+'px';
+ resizeComposer();
  $('task').placeholder=solo?'向 '+names[keys[0]]+' 提问…':task?'继续追问，双方将沿用各自的原会话…':'描述任务、预期结果和需要遵守的限制…';
 }
+function resizeComposer(){
+ const area=$('task');
+ area.style.height='';area.rows=task?1:3;
+ if(area.scrollHeight>area.clientHeight)area.style.height=area.scrollHeight+'px';
+}
+window.addEventListener('resize',resizeComposer);
 $('sample').onclick=()=>select('4b23c9fa-7f6c-4bf2-8e43-34a83f1ac28c');
 $('try').onclick=()=>select(null);
 function select(id){
@@ -527,7 +558,7 @@ function entry(m,wire){
  const el=newEl('article',outgoing?'outgoing':'');
  const content=newEl('div','words'), head=newEl('div','line'), c=action('',()=>copy(wire?JSON.stringify(m,null,2):m.text),'copy');
  const time=newEl('time','',new Date(m.time*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
- c.title='复制原文';c.innerHTML=icon('copy');
+ c.title='复制原文';c.setAttribute('aria-label','复制'+names[m.who]+'的'+m.stage+'原文');c.innerHTML=icon('copy');
  if(outgoing){
   el.setAttribute('aria-label','你的消息');
   const route=m.participants?.length===1?' · 仅 '+names[m.participants[0]]:'';
@@ -629,6 +660,8 @@ function draw(){
  drawRows();const open=!!task, running=task?.status==='running';
  document.querySelector('main').classList.toggle('history',open);
  $('caption').textContent=task?.title||'新建任务';
+ $('caption').title=$('caption').textContent;
+ syncWindow();
  $('welcome').hidden=$('examples').hidden=open;
  $('ribbon').hidden=$('stream').hidden=$('logs').hidden=$('exportMD').hidden=!open;
  $('activity').hidden=!running;$('bottom').hidden=running||!!task?.sample;
@@ -638,8 +671,15 @@ function draw(){
  $('stop').hidden=active!==selected;
  $('progress').textContent=running?task.detail+' · '+modeNames[task.mode]:'';
  showModels();inputs();if(!open){drawLive();return}
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('chosen',b.dataset.tab===tab));
- $('state').textContent=running&&task.participants?.length===1?'回答中':statusLabels[task.status];$('state').className=task.status;
+ for(const b of document.querySelectorAll('[data-tab]')){
+  const chosen=b.dataset.tab===tab;
+  b.classList.toggle('chosen',chosen);
+  b.setAttribute('aria-selected',String(chosen));b.tabIndex=chosen?0:-1
+ }
+ $('stream').setAttribute('aria-labelledby','view-'+tab);
+ const status=running&&task.participants?.length===1?'回答中':statusLabels[task.status];
+ if($('state').textContent!==status)$('state').textContent=status;
+ $('state').className=task.status;
  const box=$('stream'), root=$('messages');
  const stamp=[task.id,task.updated,task.status,tab,!!task.exchanges].join('/');
  if(stamp===renderStamp){drawLive();return}
@@ -693,7 +733,8 @@ window.receive=data=>{
   case 'health':
    states=data.agents;
    for(const [key,v] of Object.entries(states)){
-    $(key).className='status '+v;$(key).textContent={ready:'已登录',login:'去登录',unavailable:'不可用'}[v];
+   $(key).className='status '+v;$(key).textContent={ready:'已登录',login:'去登录',unavailable:'不可用'}[v];
+   $(key).setAttribute('aria-label',names[key]+'，'+$(key).textContent+'，查看连接');
     if(v==='ready')send('models',{key});else catalogs[key]=[];
    }
    showModels();if(!verified){verified=true;send('verify')}break;
@@ -712,7 +753,44 @@ window.receive=data=>{
   case 'error':submitting=false;showModels();inputs();toast(data.message);break;
  }
 };
-$('help').onclick=help;$('new').onclick=()=>select(null);$('refresh').onclick=health;
+// AppKit menu commands and in-window controls share the same actions.
+function syncWindow(){
+ const title=$('caption').textContent, sidebar=!$('sidebar').hidden;
+ const next=JSON.stringify([title,sidebar,!!task]);
+ if(next===syncWindow.last)return;
+ syncWindow.last=next;
+ send('viewState',{title,sidebar,conversation:!!task})
+}
+function setSidebar(open){
+ const button=$('sidebarToggle');
+ $('sidebar').hidden=!open;$('quickNew').hidden=open;
+ button.setAttribute('aria-expanded',String(open));
+ button.title=open?'隐藏侧栏':'显示侧栏';
+ button.setAttribute('aria-label',button.title);
+ if(open)$('recent').before($('reviewJump'));else $('caption').after($('reviewJump'));
+ resizeComposer();
+ syncWindow()
+}
+function performCommand(command){
+ if(!$('cover').hidden)return;
+ switch(command){
+  case 'sidebar':setSidebar($('sidebar').hidden);$('sidebarToggle').focus();break;
+  case 'search':setSidebar(true);$('find').focus();$('find').select();break;
+  case 'new':select(null);break;
+  case 'logs':case 'exportMD':if(task)$(command).click();break;
+  case 'help':help();break;
+  case 'larger':case 'smaller':case 'actual':{
+   const page=document.documentElement;
+   const step=Number(page.dataset.textSize||0)+(command==='larger'?1:-1);
+   page.dataset.textSize=String(command==='actual'?0:Math.min(4,Math.max(-1,step)));
+   resizeComposer();
+   break
+  }
+ }
+}
+window.performCommand=performCommand;
+$('sidebarToggle').onclick=()=>performCommand('sidebar');
+$('help').onclick=help;$('quickNew').onclick=$('new').onclick=()=>select(null);$('refresh').onclick=health;
 $('exportMD').onclick=()=>{
  if(!task||task.id!==selected)return;
  $('exportMD').disabled=true;
@@ -762,7 +840,16 @@ for(const key of Object.keys(catalogs)){
   showEffort(key);modelSummary();
  };
 }
-for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{tab=b.dataset.tab;renderStamp='';$('stream').scrollTop=0;if(tab==='wire')send('get',{id:selected,raw:true});else draw()};
+const tabs=[...document.querySelectorAll('[data-tab]')];
+for(const b of tabs){
+ b.onclick=()=>{tab=b.dataset.tab;renderStamp='';$('stream').scrollTop=0;if(tab==='wire')send('get',{id:selected,raw:true});else draw()};
+ b.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  const index=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(b)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+  tabs[index].focus();tabs[index].click()
+ }
+}
 const presets={review:'请独立审查所选项目的改动，互相核实疑点，再按严重程度列出问题、触发条件和修复建议。',compare:'请分别提出两种解决方案，互相挑战关键假设，再结合成本、风险与验证结果给出建议。\\n\\n需要解决的问题：',design:'请为所选项目设计一组最小回归测试，对比双方覆盖的边界条件，列出每项输入与预期结果。'};
 const soloPresets={review:'请审查所选项目的改动，按严重程度列出问题、触发条件和修复建议。',compare:'请比较两种解决方案的成本与风险，给出建议和验证方法。\n\n需要解决的问题：',design:'请为所选项目设计一组最小回归测试，列出边界条件、输入和预期结果。'};
 for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{
@@ -780,12 +867,23 @@ $('task').addEventListener('keydown',e=>{
  if(!e.repeat&&!$('send').disabled)submit();
 });
 document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.defaultPrevented)return;
+ if(!$('cover').hidden&&e.key==='Tab'){
+  const controls=[...$('panel').querySelectorAll('button:enabled,input:enabled,[tabindex="0"]')].filter(b=>b.getClientRects().length);
+  const edge=e.shiftKey?controls[0]:controls.at(-1);
+  if(document.activeElement===edge){e.preventDefault();(e.shiftKey?controls.at(-1):controls[0]).focus()}
+ }
  if(e.key==='Escape'){
   if(!$('accessMenu').hidden){toggleAccess(false);$('mode').focus()}
   else if(!$('modelPanel').hidden){toggleModels(false);$('modelToggle').focus()}
+  else if(document.activeElement===$('find')&&!$('find').value)$('task').focus()
   else hide()
  }
- if(e.metaKey&&e.key.toLowerCase()==='n'){e.preventDefault();select(null)}
+ if(e.metaKey){
+  const key=e.key.toLowerCase();
+  const command=e.ctrlKey?(key==='s'?'sidebar':null):({n:'new',f:'search','+':'larger','=':'larger','-':'smaller','0':'actual'})[key];
+  if(command){e.preventDefault();performCommand(command)}
+ }
 });
 draw();send('get');health();
 setInterval(()=>{

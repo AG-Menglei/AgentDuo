@@ -93,6 +93,22 @@ printf '%s' '解释一下单元测试与集成测试的区别。' | ./duo run --
 printf '%s' '审查 Markdown 导出的实现，找出两个值得补充的边界测试。' | ./duo run --participants both --lead agy --folder . --discuss --schedule parallel
 ```
 
+### 从 Codex 交接已有对话
+
+可选的 [`$duo-handoff` 技能](./skills/duo-handoff/SKILL.md) 可以把当前 Codex 对话交给双方继续处理。需要保留源码目录，并在本机登录两个 CLI。在仓库根目录运行以下命令，将技能链接到 Codex 的用户技能目录。
+
+```sh
+skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills_dir"
+if [ ! -e "$skills_dir/duo-handoff" ] && [ ! -L "$skills_dir/duo-handoff" ]; then
+  ln -s "$PWD/skills/duo-handoff" "$skills_dir/duo-handoff"
+fi
+```
+
+在原 Codex 对话中输入 `$duo-handoff 只预览，不发送` 可查看消息数量和大小。要继续开发，输入 `$duo-handoff 由 Codex 主持，双方串行继续完成当前项目，允许项目内编辑`。新任务会出现在 AgentDuo，原聊天保持独立。
+
+**交接会把当前对话的可见文字原样发给双方**，其中可能含有敏感信息。图片仅保留引用，工具日志不随附。找不到对应的本机会话记录或原文超过 8 MiB 时会停止交接。命令行任务没有桌面审批弹窗。
+
 ## 历史记录与导出
 
 - 点击右上角 **「导出 Markdown」**，选择文件名和保存位置。导出范围是该对话已保存的全部轮次，包含单聊和文本附件，不附加工具日志或原始通信。

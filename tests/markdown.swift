@@ -4,6 +4,8 @@ import WebKit
 
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
+let dark = ProcessInfo.processInfo.environment["DUO_TEST_DARK"] == "1"
+app.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
 let ui = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("ui")
 
 final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -35,6 +37,9 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         receive({type:'models',key:'codex',options:[{id:demo.models.codex,name:'GPT-6.3-Astra',efforts:['xhigh','high']}]});
         receive({type:'models',key:'agy',options:[{id:demo.models.agy,name:'Gemini 4 Neon',efforts:['high','low'],requiresEffort:true}]});
         assertMD($('modelPanel').hidden&&$('modelToggle').getBoundingClientRect().top>=$('task').getBoundingClientRect().bottom,'compact footer');
+        for(const node of [$('modelBrief'),$('context'),$('folder').querySelector('span')]){
+          assertMD(node.clientWidth>0&&node.scrollWidth<=node.clientWidth+1,'full labels at medium width');
+        }
         assertMD($('modelBrief').textContent.includes('极高')&&$('modelBrief').textContent.includes('Neon'),'model summary');
         $('stream').scrollTop=0;
         const root=document.querySelector('.markdown');
@@ -368,6 +373,67 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         $('close').click();
         assertMD($('schedule').getBoundingClientRect().right<innerWidth,'buttons fit');
         true
+        """#,
+        #"""
+        const assertFits=()=> {
+          assertMD($('send').getBoundingClientRect().bottom<=innerHeight,'visible composer');
+          for(const node of [$('stream'),$('editor'),document.querySelector('header'),$('list')])
+            assertMD(node.scrollWidth<=node.clientWidth+1,'horizontal overflow '+node.id);
+        };
+        receive({type:'state',task,rows:records,active:'other',awaiting:'other'});
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,metaKey:true}));
+        assertMD($('sidebar').hidden&&!$('quickNew').hidden&&$('reviewJump').closest('header')&&$('reviewJump').offsetWidth>0,'hidden sidebar actions');
+        assertFits();
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',metaKey:true}));
+        assertMD(!$('sidebar').hidden&&document.activeElement===$('find')&&$('reviewJump').closest('aside'),'find opens the sidebar');
+        receive({type:'state',task,rows:records,active:null});
+        assertMD($('reviewJump').hidden,'clear the pending alert');
+        $('view-talk').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+        assertMD($('view-result').getAttribute('aria-selected')==='true'&&document.activeElement===$('view-result'),'keyboard tabs');
+        $('view-result').dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
+        $('help').focus();performCommand('help');
+        assertMD(!$('cover').hidden&&$('sidebar').inert&&document.activeElement===$('close'),'modal focus');
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+        assertMD($('cover').hidden&&!$('sidebar').inert&&document.activeElement===$('help'),'restore focus');
+        for(let i=0;i<5;i++)performCommand('larger');
+        assertMD(getComputedStyle(document.querySelector('.text.markdown')).fontSize==='26px','large text');
+        $('stream').scrollTop=0;assertFits();
+        true
+        """#,
+        #"""
+        performCommand('actual');
+        assertMD(getComputedStyle(document.querySelector('.text.markdown')).fontSize==='16px','reset text');
+        const chat={...demo,updated:400,title:'检查缓存过期逻辑',folder:'/workspace/Orbit',messages:[
+          {who:'user',stage:'任务',text:'检查缓存刚好过期时的行为，给出修改建议。',time:22200},
+          {who:'codex',stage:'独立提案',model:demo.models.codex,effort:'xhigh',time:22260,
+           text:'**建议把过期条件从 \x60>\x60 改成 \x60>=\x60。** 当缓存有效期为 10 秒时，第 10 秒的请求就应该重新加载数据。见 [cache.py:18](src/cache.py:18)。\n\n\x60\x60\x60python\n'+codeText+'\x60\x60\x60'},
+          {who:'agy',stage:'交叉评审',model:demo.models.agy,effort:'high',time:22320,
+           text:'同意调整判断条件。建议再加两组边界测试，分别覆盖到期前一秒和刚好到期的请求。'}
+        ]};
+        const sidebarRows=[chat,{...chat,id:'B',title:'对比两种并发策略'}, {...chat,id:'C',title:'补充离线测试',status:'attention'},
+          {...chat,id:'D',folder:'/workspace/AgentDuo',title:'优化对话阅读体验'}, {...chat,id:'E',folder:'/workspace/AgentDuo',title:'检查导出格式'}];
+        receive({type:'state',started:true,task:chat,rows:sidebarRows,active:null});
+        $('stream').scrollTop=0;$('task').blur();
+        assertMD(document.querySelector('.row.selected').hasAttribute('aria-current'),'current project');
+        assertFits();
+        true
+        """#,
+        #"""
+        performCommand('new');
+        assertMD(!$('welcome').hidden&&document.activeElement===$('task'),'ready to type');
+        assertMD($('welcome').dataset.speaker==='both','dual speaker mark');
+        assertFits();
+        true
+        """#,
+        #"""
+        $('modelToggle').click();
+        document.querySelector('[data-participants=agy]').click();
+        $('modelDone').click();
+        assertMD($('welcome').dataset.speaker==='agy'&&getComputedStyle(document.querySelector('.mark-codex')).display==='none','single speaker mark');
+        performCommand('sidebar');
+        assertMD($('sidebar').hidden&&$('quickNew').offsetWidth>0,'new button in collapsed toolbar');
+        assertFits();
+        true
         """#
     ]
     func start() {
@@ -401,7 +467,12 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         default: break
         }
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { run(0) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches") { value, _ in
+            guard (value as? Bool) == dark else { print("Unexpected system appearance");exit(1) }
+            self.run(0)
+        }
+    }
     func run(_ i:Int) {
         if i == checks.count {
             guard starts == ["请比较两组数据。\n保留时间范围。","运行离线测试","测试完全访问","继续","切回只读"],
@@ -420,8 +491,9 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             exit(0)
         }
         if i == 1 { window.setContentSize(NSSize(width:890,height:620)) }
+        if i == checks.count-3 { window.setContentSize(NSSize(width:1160,height:780)) }
         view.evaluateJavaScript(checks[i]) { _, error in
-            if let failure = error as NSError? { print(failure.userInfo); exit(1) }
+            if let failure = error as NSError? { print("Check \(i)",failure.userInfo); exit(1) }
             DispatchQueue.main.asyncAfter(deadline:.now()+0.25) {
                 guard CommandLine.arguments.count > 1 else { self.run(i+1); return }
                 self.view.takeSnapshot(with:nil) { image, _ in

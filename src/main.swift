@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
+final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate, NSMenuItemValidation {
     var window: NSWindow!
     var web: WKWebView!
     let bridge = Process()
@@ -12,6 +12,8 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
     var working = false
     var quitting = false
     var closingBridge = false
+    var hasConversation = false
+    var sidebarVisible = true
     var logLocation = "系统控制台"
     #if PACKAGED
     let root = Bundle.main.resourceURL!
@@ -19,6 +21,20 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
     let root = Bundle.main.bundleURL.deletingLastPathComponent()
     #endif
     var testMode: Bool { CommandLine.arguments.contains("--verify-ui") }
+
+    @objc func runCommand(_ item:NSMenuItem) {
+        guard let command = item.representedObject as? String else { return }
+        web.callAsyncJavaScript("window.performCommand(command)", arguments:["command":command], in:nil, in:.page) { _ in }
+    }
+
+    func validateMenuItem(_ item:NSMenuItem) -> Bool {
+        switch item.representedObject as? String {
+        case "sidebar": item.title = sidebarVisible ? "隐藏侧栏" : "显示侧栏"
+        case "logs", "exportMD": return hasConversation
+        default: break
+        }
+        return true
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -30,15 +46,39 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
         app.addItem(.separator())
         app.addItem(withTitle:"隐藏 AgentDuo", action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")
         app.addItem(withTitle:"退出 AgentDuo", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
+        func command(_ menu:NSMenu, _ title:String, _ name:String, _ key:String = "",
+                     _ modifiers:NSEvent.ModifierFlags = .command) {
+            let item = menu.addItem(withTitle:title,action:#selector(runCommand(_:)),keyEquivalent:key)
+            item.target = self
+            item.representedObject = name
+            item.keyEquivalentModifierMask = modifiers
+        }
+        let file = NSMenu(title:"文件")
+        bar.addItem(withTitle:"文件",action:nil,keyEquivalent:"").submenu = file
+        command(file,"新建任务","new","n")
+        command(file,"导出 Markdown…","exportMD","e",[.command,.shift])
+        command(file,"会话记录","logs")
         let edit = NSMenu(title:"编辑")
         bar.addItem(withTitle:"编辑",action:nil,keyEquivalent:"").submenu = edit
         for (name,action,key) in [("撤销","undo:","z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:name, action:Selector(action), keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        command(edit,"搜索项目或任务","search","f")
+        let view = NSMenu(title:"显示")
+        bar.addItem(withTitle:"显示",action:nil,keyEquivalent:"").submenu = view
+        command(view,"隐藏侧栏","sidebar","s",[.control,.command])
+        view.addItem(.separator())
+        command(view,"放大对话文字","larger","+")
+        command(view,"缩小对话文字","smaller","-")
+        command(view,"还原对话文字大小","actual","0")
         let menu = NSMenu(title:"窗口")
         bar.addItem(withTitle:"窗口",action:nil,keyEquivalent:"").submenu = menu
         menu.addItem(withTitle:"最小化",action:#selector(NSWindow.performMiniaturize(_:)), keyEquivalent:"m")
         menu.addItem(withTitle:"关闭",action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
+        let help = NSMenu(title:"帮助")
+        bar.addItem(withTitle:"帮助",action:nil,keyEquivalent:"").submenu = help
+        command(help,"AgentDuo 使用说明","help","?")
         let conf = WKWebViewConfiguration()
         conf.websiteDataStore = .nonPersistent()
         conf.userContentController.add(self, name:"duo")
@@ -51,7 +91,6 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.title = "AgentDuo"
-        window.appearance = NSAppearance(named:.aqua)
         window.delegate = self
         window.contentView = web
         window.center()
@@ -189,6 +228,10 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
     func userContentController(_ userContentController:WKUserContentController, didReceive msg:WKScriptMessage) {
         guard msg.frameInfo.isMainFrame, let data = msg.body as? [String:Any], let op = data["op"] as? String else { return }
         switch op {
+        case "viewState":
+            hasConversation = data["conversation"] as? Bool ?? false
+            sidebarVisible = data["sidebar"] as? Bool ?? true
+            window.title = data["title"] as? String ?? "AgentDuo"
         case "pickFolder","pickFiles":
             let picker = NSOpenPanel()
             picker.canChooseDirectories = op == "pickFolder"

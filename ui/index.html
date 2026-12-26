@@ -1,41 +1,50 @@
 <!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>AgentDuo</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="markdown.css"></head><body>
 <div id="grip"></div>
-<aside>
+<aside id="sidebar" aria-label="项目与会话">
 <div class="brand"><div class="logo"><i data-icon="pair"></i></div>AgentDuo</div>
-<button id="new"><i data-icon="plus"></i>新建任务<kbd>⌘ N</kbd></button>
-<label class="find"><i data-icon="search"></i><input id="find" placeholder="搜索项目或任务" aria-label="搜索项目或任务"></label>
+<button id="new" aria-keyshortcuts="Meta+N"><i data-icon="compose"></i>新建任务<kbd>⌘ N</kbd></button>
+<label class="find"><i data-icon="search"></i><input type="search" id="find" aria-keyshortcuts="Meta+F" placeholder="搜索项目或任务" aria-label="搜索项目或任务"></label>
 <button id="reviewJump" hidden><i data-icon="shield"></i>有命令待审批</button>
-<div id="recent">项目</div><div id="list"></div>
-<button id="sample"><i data-icon="pair"></i>查看协作示例 <small>只读</small></button><div class="connections"><div class="section">本机连接<button id="refresh" title="刷新连接和模型列表"><i data-icon="reload"></i></button></div>
+<div id="recent">项目</div><div id="list" role="region" aria-labelledby="recent"></div>
+<button id="sample"><i data-icon="pair"></i>查看协作示例 <small>只读</small></button><div class="connections"><div class="section">本机连接<button id="refresh" aria-label="刷新连接和模型列表" title="刷新连接和模型列表"><i data-icon="reload"></i></button></div>
 <div class="agent"><b class="avatar codex"></b>Codex<button class="status" id="codex">检测中</button></div>
 <div class="agent"><b class="avatar agy"></b>Antigravity<button class="status" id="agy">检测中</button></div>
 </div></aside>
 <main>
-<header><div id="caption">新建任务</div><span class="stretch"></span>
-<button class="secondary" id="exportMD" hidden title="将已保存的全部对话导出为 .md 文件"><i data-icon="download"></i>导出 Markdown</button>
+<header>
+<button id="sidebarToggle" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Meta+S" aria-label="隐藏侧栏" title="隐藏侧栏"><i data-icon="sidebar"></i></button>
+<button id="quickNew" hidden title="新建任务 (⌘N)" aria-label="新建任务"><i data-icon="compose"></i></button>
+<div id="caption">新建任务</div><span class="stretch"></span>
+<button class="secondary" id="exportMD" hidden title="将已保存的全部对话导出为 .md 文件" aria-keyshortcuts="Meta+Shift+E"><i data-icon="download"></i>导出 Markdown</button>
 <button class="secondary" id="logs" hidden><i data-icon="history"></i>会话记录</button>
-<button id="help" title="使用说明"><i data-icon="help"></i></button></header>
+<button id="help" aria-label="使用说明" title="使用说明"><i data-icon="help"></i></button></header>
 <div id="welcome">
-<div class="duet">
-<svg viewBox="0 0 202 90" width="202" height="90" fill="none" aria-hidden="true">
-<defs><linearGradient id="alo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#83a9ff"/><stop offset="1" stop-color="#4839eb"/></linearGradient><linearGradient id="blo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#55ddd7"/><stop offset="1" stop-color="#037f98"/></linearGradient></defs>
-<path d="M22 49 Q98 -19 178 43 M33 43 Q96 107 173 36" stroke="#adb5db" stroke-width="1.4" stroke-dasharray="3 5"/>
-<circle cx="42" cy="31" r="3" fill="#b2acf4"/><circle cx="159" cy="55" r="3" fill="#7adad0"/>
-<g transform="rotate(-9 83 45)"><rect x="49" y="10" width="61" height="61" rx="20" fill="url(#alo)" stroke="white" stroke-width="3"/>
-<path d="m68 33 9 8-9 8m13 0h10" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-<g transform="rotate(10 124 47)"><rect x="94" y="20" width="60" height="60" rx="20" fill="url(#blo)" stroke="white" stroke-width="3"/>
-<path d="M108 60 Q114 60 118 47 C122 34 127 34 131 47 Q135 60 140 60" stroke="white" stroke-width="4.2" stroke-linecap="round"/></g></svg></div>
+<div class="duet" aria-hidden="true">
+<svg viewBox="0 0 160 96" width="160" height="96" fill="none">
+<defs>
+<linearGradient id="violet" x2=".8" y2="1"><stop stop-color="#958aff"/><stop offset=".62" stop-color="#6358e7"/><stop offset="1" stop-color="#4635bc"/></linearGradient>
+<linearGradient id="sea" x2=".85" y2="1"><stop stop-color="#53d9c2"/><stop offset=".65" stop-color="#10a59d"/><stop offset="1" stop-color="#007485"/></linearGradient>
+</defs>
+<g class="mark-codex">
+<path fill="url(#violet)" d="M21 32c0-17 12-25 36-25s37 8 37 26c0 20-13 29-37 29l-8-.4c-6 5-14 8-22 8 5-5 7-9 7-13C25 52 21 44 21 32Z"/>
+<path d="m44 25 10 9-10 9m14 0h12" stroke="white" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g class="mark-agy">
+<path fill="url(#sea)" stroke="var(--surface)" stroke-width="3.5" stroke-linejoin="round" d="M66 53c0-18 13-27 36-27s37 9 37 27c0 11-5 20-14 24 0 4 3 9 8 13-9 0-17-3-23-8l-8 .4C78 82 66 73 66 53Z"/>
+<path d="M87 61c8 0 8-18 15-18s7 18 16 18" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
+</g></svg></div>
 <h1 id="headline">这次一起解决什么？</h1><p id="intro">Codex 和 Antigravity 轮流执行，互相复核后交付。</p>
 </div>
-<div id="ribbon" hidden><nav><button class="chosen" data-tab="talk">全部讨论</button><button data-tab="result">交付结果</button><button data-tab="wire">原始通信</button></nav><div id="state"></div></div>
-<div id="stream" hidden><div id="messages"></div><div id="live" aria-label="实时回复" hidden></div></div>
+<div id="ribbon" hidden><nav role="tablist" aria-label="会话视图"><button class="chosen" data-tab="talk" role="tab" id="view-talk" aria-controls="stream">全部讨论</button><button data-tab="result" role="tab" id="view-result" aria-controls="stream">交付结果</button><button data-tab="wire" role="tab" id="view-wire" aria-controls="stream">原始通信</button></nav><div id="state" role="status"></div></div>
+<div id="stream" role="tabpanel" tabindex="0" hidden><div id="messages"></div><div id="live" aria-label="实时回复" hidden></div></div>
 <section id="bottom">
 <div id="editor"><div id="attached"></div>
 <textarea id="task" rows="3" aria-label="任务内容" placeholder="描述任务、预期结果和需要遵守的限制…"></textarea>
-<footer><button id="folder" title="选择项目文件夹" aria-haspopup="dialog"><i data-icon="folder"></i><span>工作目录</span><small hidden></small></button><button id="attach" title="附加完整文本文件"><i data-icon="clip"></i></button>
+<footer><button id="folder" title="选择项目文件夹" aria-haspopup="dialog"><i data-icon="folder"></i><span>工作目录</span><small hidden></small></button><button id="attach" aria-label="附加文本文件" title="附加完整文本文件"><i data-icon="clip"></i></button>
 <div id="context"></div><div class="stretch"></div>
 <button type="button" id="modelToggle" aria-controls="modelPanel" aria-expanded="false" aria-haspopup="dialog">
 <span class="model-badges"><b class="avatar codex" id="codexBadge"></b><b class="avatar agy" id="agyBadge"></b></span>
@@ -84,8 +93,8 @@
 <section id="approval" hidden aria-label="命令审批" aria-live="polite"></section>
 <div id="activity" hidden><span id="pulse"></span><span id="progress"></span><button id="stop">停止任务</button></div>
 </main>
-<div id="cover" hidden><section id="panel" role="dialog" aria-modal="true"><button id="close" title="关闭"><i data-icon="close"></i></button><div id="info"></div></section></div>
-<div id="toast" hidden></div>
+<div id="cover" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><button id="close" aria-label="关闭" title="关闭"><i data-icon="close"></i></button><div id="info"></div></section></div>
+<div id="toast" role="status" hidden></div>
 <script src="vendor/markdown-it.min.js"></script>
 <script src="vendor/highlight.min.js"></script>
 <script src="markdown.js"></script>
