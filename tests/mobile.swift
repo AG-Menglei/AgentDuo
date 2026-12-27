@@ -1,4 +1,4 @@
-// Offline WebKit regression tests. Load the shipping mobile UI with synthetic API replies.
+// Offline checks for the iPhone icon and the mobile UI with synthetic API replies.
 import AppKit
 import WebKit
 
@@ -6,7 +6,21 @@ let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 let dark = ProcessInfo.processInfo.environment["DUO_TEST_DARK"] == "1"
 app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-let ui = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("ui")
+let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let ui = root.appendingPathComponent("ui")
+let iconURL = root.appendingPathComponent("ios/Assets.xcassets/AppIcon.appiconset/AgentDuo.png")
+guard let icon = NSBitmapImageRep(data: try Data(contentsOf: iconURL)),
+      icon.pixelsWide == 1024, icon.pixelsHigh == 1024, !icon.hasAlpha else {
+    fatalError("The iPhone icon must be a 1024 × 1024 RGB image without alpha")
+}
+for i in 0..<1024 {
+    for (x, y) in [(i, 0), (i, 1023), (0, i), (1023, i)] {
+        guard let c = icon.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+              c.blueComponent > 0.6, c.blueComponent > c.redComponent, c.blueComponent > c.greenComponent else {
+            fatalError("The purple gradient must reach the iPhone icon edges")
+        }
+    }
+}
 
 final class PhonePreview: NSObject, WKNavigationDelegate {
     var view: WKWebView!
