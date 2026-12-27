@@ -15,6 +15,9 @@ from agents import DEFAULT_SETTINGS, NAMES
 from room import listing, read, workspace_paths, MODES
 
 PORT = 47631
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
+REFRESH_PERIOD = 30
+RETRY_DELAY = 4
 UI = Path(__file__).resolve().parents[1] / "ui"
 ASSETS = {
     "/": ("mobile/index.html", "text/html; charset=utf-8"),
@@ -29,29 +32,49 @@ ASSETS = {
 
 
 def dns_name(device):
-    domain = device.get("DNSName", "").rstrip(".").lower()
+    domain = device.get("DNSName")
+    if not isinstance(domain, str):
+        return None
+    domain = domain.rstrip(".").lower()
     if re.fullmatch(r"(?:[a-z0-9][a-z0-9-]{0,62}\.)+ts\.net", domain):
         return domain
 
 
 def topology(status):
-    me = status.get("Self") or {}
+    if not isinstance(status, dict) or not isinstance(status.get("Self"), dict):
+        raise ValueError("Tailscale 未返回本机信息。")
+    me = status["Self"]
     if status.get("BackendState") != "Running" or not me.get("UserID") or not me.get("ID"):
         raise ValueError("请先在 Mac 上登录并连接 Tailscale。")
     domain = dns_name(me)
-    if not domain or domain not in (status.get("CertDomains") or []):
+    domains = status.get("CertDomains")
+    if not domain or not isinstance(domains, list) or not any(
+            isinstance(d, str) and d.rstrip(".").lower() == domain for d in domains):
         raise ValueError("请在 Tailscale 中启用 MagicDNS 和 HTTPS 证书。")
 
     def address(device):
-        return next((ip for ip in device.get("TailscaleIPs", [])
-                     if ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10")), None)
+        ips = device.get("TailscaleIPs")
+        if isinstance(ips, list):
+            for ip in ips:
+                if not isinstance(ip, str):
+                    continue
+                try:
+                    if ipaddress.ip_address(ip) in TAILNET:
+                        return ip
+                except ValueError:
+                    continue
 
     host = address(me)
     if not host:
         raise ValueError("未检测到 Tailscale IPv4 地址。")
     peers, macs = {}, []
-    for device in (status.get("Peer") or {}).values():
-        if device.get("UserID") != me["UserID"] or not device.get("ID"):
+    devices = status.get("Peer") or {}
+    if not isinstance(devices, dict):
+        raise ValueError("Tailscale 设备列表格式错误。")
+    for device in devices.values():
+        if (not isinstance(device, dict) or device.get("UserID") != me["UserID"]
+                or not isinstance(device.get("ID"), str) or not device["ID"]
+                or not isinstance(device.get("OS"), str)):
             continue
         ip, name = address(device), device.get("HostName") or device.get("OS", "")
         if not ip:
@@ -120,6 +143,8 @@ class MobileService:
         self.tasks, self.emit = tasks, emit
         self.lock = threading.RLock()
         self.server = self.starting = None
+        self.updating = None
+        self.retry_after = 0
         self.allowed = set()
         self.extra = []
         self.peers = {}
@@ -129,7 +154,7 @@ class MobileService:
         if not self.server:
             return dict(type="mobile", enabled=False, starting=self.starting is not None)
         devices = [dict(peer, allowed=peer["id"] in self.allowed) for peer in self.peers.values()]
-        return dict(type="mobile", enabled=True, url=self.server.origin + "/",
+        return dict(type="mobile", enabled=True, url=self.server.origin + "/", checking=self.updating is not None,
                     extra=self.extra.copy(), devices=devices)
 
     def enable(self):
@@ -142,44 +167,98 @@ class MobileService:
                     return
                 self.server = Server((host, PORT), domain, context, self)
                 self.name, self.peers, self.macs = name, peers, macs
+                self.retry_after = 0
                 self.checked = time.monotonic()
                 self.starting = None
                 threading.Thread(target=self.server.serve_forever, args=(0.15,), daemon=True).start()
                 threading.Thread(target=self.server.renew, daemon=True).start()
                 self.emit(self.status())
-        except (ValueError, OSError) as exc:
+        except Exception as exc:
             with self.lock:
                 if self.starting is threading.current_thread():
                     self.starting = None
-                    message = str(exc) if isinstance(exc, ValueError) else "无法监听 Tailscale 地址，请检查连接和端口占用。"
+                    message = str(exc) if isinstance(exc, ValueError) else "手机连接启动失败，请检查 Tailscale 和端口占用后重试。"
                     self.emit(dict(self.status(), error=message))
 
-    def refresh(self):
-        host, domain, name, peers, macs = network()
-        if host != self.server.server_address[0] or domain != self.server.domain:
-            raise ValueError("地址已变更，请在 Mac 上重新开启手机连接。")
-        self.allowed.intersection_update(p["id"] for p in peers.values())
-        self.name, self.peers, self.macs = name, peers, macs
-        self.checked = time.monotonic()
+    def refresh(self, server, force=False):
+        # Coalesce concurrent lookups without holding the desktop or task locks.
+        # A newly enabled listener never waits for an old listener's slow lookup.
+        requested = time.monotonic()
+        with server.refresh_lock:
+            with self.lock:
+                if server is not self.server:
+                    raise ValueError("手机连接已关闭。")
+                now = time.monotonic()
+                if now < self.retry_after:
+                    raise ValueError("请稍后重试 Tailscale 连接。")
+                if self.checked >= requested or (not force and now - self.checked < REFRESH_PERIOD):
+                    return
+            try:
+                host, domain, name, peers, macs = network()
+                if host != server.server_address[0] or domain != server.domain:
+                    raise ValueError("地址已变更，请在 Mac 上重新开启手机连接。")
+            except Exception as exc:
+                with self.lock:
+                    if server is self.server:
+                        self.checked = float("-inf")
+                        self.retry_after = time.monotonic() + RETRY_DELAY
+                if isinstance(exc, ValueError):
+                    raise
+                raise ValueError("读取 Tailscale 设备列表失败。") from exc
+            with self.lock:
+                if server is not self.server:
+                    raise ValueError("手机连接已关闭。")
+                self.allowed.intersection_update(p["id"] for p in peers.values())
+                self.name, self.peers, self.macs = name, peers, macs
+                self.checked = time.monotonic()
+                self.retry_after = 0
 
-    def configure(self, req):
+    def dispatch(self, req):
+        """The desktop bridge must remain free to process stop and revoke."""
+        with self.lock:
+            if self.server and req.get("action") in ("refresh", "allow"):
+                if self.updating is None:
+                    self.updating = threading.Thread(target=self._update, args=(req, self.server), daemon=True)
+                    self.updating.start()
+                self.emit(self.status())
+            else:
+                self.emit(self.configure(req))
+
+    def _update(self, req, server):
+        result = self.configure(req, server)
+        with self.lock:
+            if self.updating is threading.current_thread() and self.server is server:
+                self.updating = None
+                self.emit(dict(self.status(), error=result.get("error")))
+
+    def configure(self, req, server=None):
         """Only desktop stdin can start the listener or authorize a device."""
         action = req.get("action")
+        pending = server is not None
         if action == "disable":
             self.close()
+        if action in ("refresh", "allow"):
+            server = server or self.server
+            if server:
+                try:
+                    self.refresh(server, force=True)
+                except ValueError as exc:
+                    with self.lock:
+                        return dict(self.status(), error=str(exc))
         with self.lock:
             try:
                 if action == "enable" and not self.server and not self.starting:
                     self.starting = threading.Thread(target=self.enable, daemon=True)
                     self.starting.start()
                 elif self.server:
-                    if action in ("refresh", "allow"):
-                        self.refresh()
                     if action == "allow":
+                        if server is not self.server or (pending and self.updating is not threading.current_thread()):
+                            return self.status()
                         if req.get("device") not in [p["id"] for p in self.peers.values()]:
                             raise ValueError("设备已变化，请刷新后重新选择。")
                         self.allowed.add(req["device"])
                     elif action == "revoke":
+                        self.updating = None
                         self.allowed.discard(req.get("device"))
                     elif action == "add":
                         self.extra = workspace_paths([*self.extra, *req["paths"]])
@@ -191,6 +270,7 @@ class MobileService:
         with self.lock:
             server, self.server = self.server, None
             self.starting = None
+            self.updating = None
             self.allowed.clear()
             self.extra = []
         if server:
@@ -198,24 +278,29 @@ class MobileService:
             server.shutdown()
             server.server_close()
 
+    def ensure_network(self, server):
+        try:
+            self.refresh(server)
+        except ValueError:
+            raise Rejected(503, "请检查 Mac 的 Tailscale 连接。") from None
+
     def identify(self, server, address):
         if server is not self.server:
             raise Rejected(403, "远程访问已关闭。")
-        if time.monotonic() - self.checked > 30:
-            try:
-                self.refresh()
-            except (OSError, ValueError):
-                raise Rejected(503, "请检查 Mac 的 Tailscale 连接。") from None
+        if self.retry_after:
+            raise Rejected(503, "请检查 Mac 的 Tailscale 连接。")
         if address not in self.peers:
             raise Rejected(403, "请使用同一 Tailscale 账号的手机访问。")
         return self.peers[address]["id"]
 
     def request(self, server, address, route, data):
+        self.ensure_network(server)
         with self.lock:
             peer = self.identify(server, address)
             if peer not in self.allowed:
                 raise Rejected(401, "请在 Mac 的「连接手机」中允许这台设备。")
             if route == "/api/logout":
+                self.updating = None
                 self.allowed.discard(peer)
                 self.emit(self.status())
                 return {}
@@ -291,6 +376,7 @@ class MobileService:
 class Server(ThreadingHTTPServer):
     def __init__(self, address, domain, context, service):
         self.service, self.domain, self.context = service, domain, context
+        self.refresh_lock = threading.Lock()
         self.closed = threading.Event()
         super().__init__(address, Handler)
         self.host = f"{domain}:{self.server_port}"
@@ -360,6 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Rejected(403, "请使用 Mac 上显示的连接地址。")
         service, address = self.server.service, self.client_address[0]
         if self.command == "GET":
+            service.ensure_network(self.server)
             with service.lock:
                 service.identify(self.server, address)
             if self.path not in ASSETS:

@@ -58,7 +58,7 @@ function choice(title,desc,selected,fn){
 const shortPath=path=>path?.split('/').pop()||path||'无项目';
 const header=document.querySelector('header');
 let state=null,selected=null,task=null,settings=null,tab='talk',timer,generation=0,busy=false;
-let historyKey='',liveKey='',online=false;
+let historyKey='',liveKey='',online=false,settingsBase='';
 const drafts=new Map();
 function unpair(message){
  generation++;clearTimeout(timer);drafts.clear();closeSheet();
@@ -124,8 +124,6 @@ function drawHistory(){
 }
 $('query').oninput=drawHistory;
 function defaults(){
- const draft=drafts.get(selected);
- if(draft)return draft.settings;
  const first=state.health.agy==='ready'&&state.health.codex!=='ready'?'agy':'codex';
  const settings={chair:task?.chair||first,participants:task?.participants?.slice()||[task?.chair||first],
   mode:task?.mode||'discuss',schedule:task?.schedule||'serial',folders:task?.folders.slice()||[],models:{},efforts:{}};
@@ -139,8 +137,32 @@ function defaults(){
  }
  return settings
 }
+function currentDraft(){
+ if(!settings)return null;
+ const text=$('input').value;
+ if(!text&&JSON.stringify(settings)===settingsBase)return null;
+ return {text,settings,version:task?.updated,base:settingsBase}
+}
+function syncSettings(draft){
+ settings=defaults();
+ settingsBase=JSON.stringify(settings);
+ if(!draft)return;
+ if(draft.version===task?.updated||draft.base===settingsBase){
+  settings=draft.settings
+ }else{
+  // Keep unsent text, but never send it with a newly elevated permission.
+  const levels=['discuss','edit','full'];
+  if(draft.text&&levels.indexOf(settings.mode)>levels.indexOf(draft.settings.mode))settings.mode='discuss';
+  if($('sheet').open)closeSheet();
+  toast('Mac 已更新会话，请核对项目和权限后再发送。')
+ }
+ if(task?.folders.length)settings.folders=task.folders.slice()
+}
 function navigate(id){
- if(settings)drafts.set(selected,{settings,text:$('input').value});
+ if(settings){
+  const draft=currentDraft();
+  if(draft)drafts.set(selected,draft);else drafts.delete(selected)
+ }
  selected=id;task=settings=null;liveKey='';tab='talk';closeSheet();
  $('input').value=drafts.get(id)?.text||'';resizeInput();
  $('messages').replaceChildren();$('live').replaceChildren();$('detail').textContent='';
@@ -234,18 +256,19 @@ async function poll(){
    $('home').hidden=false;$('back').hidden=true;drawHistory()
   }else{
    const stream=$('stream'),follow=!task||stream.scrollHeight-stream.scrollTop-stream.clientHeight<100;
-   const wasRunning=task?.status==='running';
-   if(next.task){
-    task=next.task;drawMessages();
-    if(wasRunning&&!$('input').value&&!$('sheet').open)settings=null
+   if(next.task||!settings){
+    const draft=settings?currentDraft():drafts.get(selected);
+    if(next.task){task=next.task;drawMessages()}
+    syncSettings(draft);
+    drafts.delete(selected)
    }
-   if(!settings)settings=defaults();
-   const stamp=JSON.stringify([state.run,state.live?.revision]);
-   if(stamp!==liveKey){
+   const stamp=state.live?JSON.stringify([state.run,state.live.revision]):'';
+   const liveChanged=stamp!==liveKey;
+   if(liveChanged){
     liveKey=stamp;$('live').replaceChildren(...(state.live?.rows||[]).map(row=>renderMessage(row,true)))
    }
    controls();
-   if(follow&&tab==='talk')stream.scrollTop=stream.scrollHeight
+   if((next.task||liveChanged)&&follow&&tab==='talk')stream.scrollTop=stream.scrollHeight
   }
   if(selected===null)controls()
  }catch(e){
@@ -270,7 +293,7 @@ function showOptions(){
  const box=sheet('任务设置'),s=settings;
  const current=s.folders[0]||'';
  if(task?.folders.length){
-  box.append(newEl('p','','项目 · '+s.folders.join('、')))
+  box.append(newEl('p','','项目 · '+task.folders.join('、')))
  }else{
   option(box,'项目',[['','无项目'],...state.projects.map(p=>[p,shortPath(p)])],current,v=>{
    s.folders=v?[v]:[];showOptions()

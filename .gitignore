@@ -3,6 +3,9 @@
 /AgentDuo.app/
 /bin/agy
 /verification.png
+/ios/*.xcodeproj/xcuserdata/
+/ios/*.xcodeproj/project.xcworkspace/
+/ios/build/
 
 # Generated artifacts and local editor state
 __pycache__/

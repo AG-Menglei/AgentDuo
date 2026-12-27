@@ -226,8 +226,7 @@ def bridge():
                 op = req["op"]
                 uid = req.get("id")
                 if op == "mobile":
-                    with mobile.lock:
-                        emit(mobile.configure(req))
+                    mobile.dispatch(req)
                     continue
                 with tasks.lock:
                     active, worker = tasks.active, tasks.worker

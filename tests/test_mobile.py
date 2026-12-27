@@ -1,5 +1,6 @@
 """Exercise the real HTTP and desktop task paths with local fixtures only."""
 import http.client
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import ssl
@@ -138,6 +139,81 @@ class Phone(unittest.TestCase):
         self.post("state", status=403, **{"Content-Type": "text/plain"})
         self.post("previewFile", status=404)
         self.post("mobile", {"action": "enable"}, 404)
+
+    def test_nullable_tailscale_fields_do_not_hide_healthy_devices(self):
+        me = dict(UserID=1, ID="self", DNSName="Desk.Test.Ts.Net.", TailscaleIPs=["100.64.0.1"])
+        phone = dict(UserID=1, ID="phone", TailscaleIPs=[None, "invalid", "100.64.0.2"], OS="iOS")
+        status = dict(BackendState="Running", Self=me, CertDomains=[None, "DESK.TEST.TS.NET."],
+                      Peer={"ok": phone, "empty": None, "noip": dict(phone, TailscaleIPs=None),
+                            "noos": dict(phone, OS=None), "nodns": dict(phone, OS="macOS", DNSName=None)})
+        _, domain, _, peers, macs = remote.topology(status)
+        self.assertEqual(domain, "desk.test.ts.net")
+        self.assertEqual(list(peers), ["100.64.0.2"])
+        self.assertEqual(macs, [])
+        for field in ("DNSName", "TailscaleIPs"):
+            with self.assertRaises(ValueError):
+                remote.topology(dict(status, Self=dict(me, **{field: None})))
+
+    def test_startup_failure_resets_and_can_retry(self):
+        self.service.close()
+        updates = []
+        def receive(msg):
+            updates.append(msg)
+            self.ready.set()
+        self.service.emit = receive
+        self.ready.clear()
+        with patch.object(remote, "network", side_effect=TypeError("bad device data")):
+            self.service.configure({"action": "enable"})
+            self.assertTrue(self.ready.wait(2))
+        self.assertFalse(updates[-1]["starting"])
+        self.assertIn("error", updates[-1])
+        self.ready.clear()
+        self.service.configure({"action": "enable"})
+        self.assertTrue(self.ready.wait(2))
+        self.assertTrue(updates[-1]["enabled"])
+
+    def test_failed_peer_refresh_is_shared_and_does_not_block_desktop(self):
+        self.allow()
+        self.service.checked = -100
+        entered, resume = threading.Event(), threading.Event()
+        def offline():
+            entered.set()
+            resume.wait(3)
+            raise ValueError("offline")
+        with patch.object(remote, "network", side_effect=offline) as fetch, ThreadPoolExecutor(5) as pool:
+            requests = [pool.submit(self.post, "state", status=503) for _ in range(4)]
+            try:
+                self.assertTrue(entered.wait(2))
+                status = pool.submit(self.service.configure, {"action": "status"}).result(timeout=1)
+                self.assertTrue(status["enabled"])
+            finally:
+                resume.set()
+            for response in requests:
+                response.result(timeout=3)
+            self.post("state", status=503)
+            self.assertEqual(fetch.call_count, 1)
+        self.service.retry_after = 0
+        self.post("state")
+
+    def test_revoke_cancels_slow_grant_without_blocking_bridge(self):
+        entered, resume = threading.Event(), threading.Event()
+        def delayed():
+            entered.set()
+            resume.wait(3)
+            return ("127.0.0.1", "localhost", "Mac", self.peer, [])
+        with patch.object(remote, "network", side_effect=delayed):
+            try:
+                self.service.dispatch({"action": "allow", "device": "test-device"})
+                self.assertTrue(entered.wait(1))
+                worker = self.service.updating
+                self.assertTrue(self.service.status()["checking"])
+                self.service.dispatch({"action": "revoke", "device": "test-device"})
+            finally:
+                resume.set()
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+        self.assertFalse(self.service.status()["checking"])
+        self.post("state", status=401)
 
     def test_only_mac_can_grant_and_revoke_device_with_no_bearer_or_pin(self):
         self.post("mobile", {"action": "allow", "device": "test-device"}, 401)

@@ -442,10 +442,14 @@ function showPhone(data){
   const row=newEl('div','phone-row'),label=newEl('div');
   label.append(newEl('strong','',device.name),newEl('small','',device.ip+' · '+(device.online?'在线':'离线')));
   const act=()=>phoneAction(device.allowed?'revoke':'allow',{device:device.id});
-  row.append(label,action(device.allowed?'撤销授权':'允许连接',act,device.allowed?'secondary':'confirm'));box.append(row)
+  const grant=action(device.allowed?'撤销授权':'允许连接',act,device.allowed?'secondary':'confirm');
+  grant.disabled=!!data.checking&&!device.allowed;
+  row.append(label,grant);box.append(row)
  }
  if(!data.devices.length)box.append(newEl('p','','尚未发现同账号的手机，请检查 Tailscale 连接后刷新。'));
- box.append(action('刷新设备',()=>phoneAction('refresh')),action('添加项目…',()=>send('pickMobile')),
+ const refresh=action(data.checking?'正在检查设备…':'刷新设备',()=>phoneAction('refresh'));
+ refresh.disabled=!!data.checking;
+ box.append(refresh,action('添加项目…',()=>send('pickMobile')),
   action('关闭手机连接',()=>phoneAction('disable')));
  for(const path of data.extra)box.append(newEl('p','pair-path',path));
  box.append(newEl('p','pair-note','可选项目包括历史会话中的目录和这里添加的目录。关闭连接或退出应用会清除设备授权和临时项目列表。撤销授权不会停止已经提交的任务。'))
