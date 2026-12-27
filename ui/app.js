@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const names={codex:'Codex',agy:'Antigravity',user:'你'};
 const statusLabels={running:'协作中',done:'已完成',stopped:'已停止',attention:'待确认',failed:'未完成'};
 const shapes={
+ phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2',
  sidebar:'M5 4h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 4ZM9 4v16m-4-12h1m-1 4h1',
  compose:'M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M9 15l.7-3.7L18 3a2.1 2.1 0 0 1 3 3l-8.3 8.3L9 15Zm8-11 3 3',
  parallel:'M3 7h17m-4-4 4 4-4 4M3 17h17m-4-4 4 4-4 4',
@@ -405,6 +406,50 @@ function resizeComposer(){
  if(area.scrollHeight>area.clientHeight)area.style.height=area.scrollHeight+'px';
 }
 window.addEventListener('resize',resizeComposer);
+const phoneAction=(action,extra={})=>send('mobile',{action,...extra});
+$('phone').onclick=()=>{
+ const box=newEl('div','','读取连接状态…');box.id='phoneSettings';
+ dialog('连接手机').append(box);phoneAction('status')
+};
+function showPhone(data){
+ const count=data.devices?.filter(d=>d.allowed).length;
+ $('phone').querySelector('small').textContent=data.starting?'正在开启':data.enabled?(count?'已授权 '+count:'已开启'):'';
+ const box=$('phoneSettings');
+ if(!box||$('cover').hidden){
+  if(data.error)toast(data.error);
+  return
+ }
+ box.replaceChildren();
+ if(data.error)box.append(newEl('div','warning',data.error));
+ if(data.starting){
+  box.append(newEl('p','','正在准备 HTTPS 证书，首次签发可能需要一两分钟。可关闭此窗口继续工作。'),
+   action('取消开启',()=>phoneAction('disable')));return
+ }
+ if(!data.enabled){
+  box.append(newEl('p','','Mac 和手机使用同一账号连接 Tailscale，并开启 MagicDNS 和 HTTPS。保持 Mac 唤醒和 AgentDuo 运行。'),
+   newEl('p','','首次签发 HTTPS 证书时，设备的完整 ts.net 域名会进入公开证书透明日志。服务只监听 Tailscale 私网地址。'),
+   action('开启手机连接',()=>phoneAction('enable'),'confirm'));return
+ }
+ const link=newEl('div','pair-link'),steps=newEl('div');
+ if(data.qr){
+  const qr=newEl('img');qr.src=data.qr;qr.alt='用手机相机扫码打开';link.append(qr)
+ }
+ steps.append(newEl('strong','','先允许设备，再用相机扫码'),
+  action(data.url,()=>copy(data.url),'pair-url'),newEl('small','','点击地址复制 · 可在 Safari 中添加到主屏幕'));
+ link.append(steps);box.append(link);
+ box.append(newEl('div','warning','授权后，这台手机无需额外验证即可查看全部会话和附件内容、编辑项目、审批命令，也能自行开启完全访问，在沙盒外执行命令。只允许你信任的设备。'));
+ for(const device of data.devices){
+  const row=newEl('div','phone-row'),label=newEl('div');
+  label.append(newEl('strong','',device.name),newEl('small','',device.ip+' · '+(device.online?'在线':'离线')));
+  const act=()=>phoneAction(device.allowed?'revoke':'allow',{device:device.id});
+  row.append(label,action(device.allowed?'撤销授权':'允许连接',act,device.allowed?'secondary':'confirm'));box.append(row)
+ }
+ if(!data.devices.length)box.append(newEl('p','','尚未发现同账号的手机，请检查 Tailscale 连接后刷新。'));
+ box.append(action('刷新设备',()=>phoneAction('refresh')),action('添加项目…',()=>send('pickMobile')),
+  action('关闭手机连接',()=>phoneAction('disable')));
+ for(const path of data.extra)box.append(newEl('p','pair-path',path));
+ box.append(newEl('p','pair-note','可选项目包括历史会话中的目录和这里添加的目录。关闭连接或退出应用会清除设备授权和临时项目列表。撤销授权不会停止已经提交的任务。'))
+}
 $('sample').onclick=()=>select('4b23c9fa-7f6c-4bf2-8e43-34a83f1ac28c');
 $('try').onclick=()=>select(null);
 function select(id){
@@ -701,6 +746,9 @@ function draw(){
 }
 window.receive=data=>{
  switch(data.type){
+  case 'mobile':showPhone(data);break;
+  case 'pickMobile':phoneAction('add',{paths:data.paths});break;
+  case 'mobileActivity':send('poll',{id:selected,raw:tab==='wire'});break;
   case 'live':{
    if(selected!==data.id||task?.id!==data.id||task.status!=='running'||
       data.version!==task.updated||data.revision<=(task.live?.revision??-1))return;

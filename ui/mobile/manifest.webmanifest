@@ -1,0 +1,10 @@
+{
+  "name": "AgentDuo",
+  "short_name": "AgentDuo",
+  "lang": "zh-Hans",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fc",
+  "theme_color": "#5448d3",
+  "icons": [{"src": "/icon.png", "type": "image/png", "sizes": "192x192"}]
+}

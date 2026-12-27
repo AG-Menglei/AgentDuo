@@ -88,7 +88,22 @@ aside{background:var(--sidebar);flex:none;width:var(--sidebar-width);display:fle
 .row em.running{color:var(--accent)}
 .row.selected,.row.selected:hover{background:var(--pale);color:var(--accent);font-weight:570}
 .row.selected::before{content:"";position:absolute;left:13px;width:3px;height:14px;border-radius:2px;background:var(--accent)}
-#sample{margin-bottom:11px;color:var(--dim);justify-content:flex-start;padding:8px 10px;font-size:13px}
+#sample,#phone{color:var(--dim);justify-content:flex-start;padding:8px 10px;font-size:13px}
+#sample{margin-bottom:11px}
+#phone small{margin-left:auto;font-size:11px;color:var(--signal)}
+#phoneSettings .warning{margin:12px 0}
+.pair-link{display:flex;align-items:center;gap:18px;margin:16px 0;font-size:14px}
+.pair-link img{width:132px;height:132px;background:white;padding:8px;image-rendering:pixelated;border-radius:8px}
+.pair-url{display:block;color:var(--link);padding:6px 0;font-size:13px}
+.phone-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;margin:14px 0}
+.phone-row strong,.phone-row small{display:block;overflow-wrap:anywhere}
+.phone-row small{color:var(--dim);margin-top:4px}
+.phone-row button{flex:none}
+.pair-link>div{min-width:0}
+.pair-link img{flex:none}
+.pair-link button{display:block;white-space:normal;text-align:left;overflow-wrap:anywhere;width:100%;height:auto}
+.pair-link small,.pair-note,.pair-path{color:var(--dim);overflow-wrap:anywhere}
+#phoneSettings p.pair-note{font-size:12px;margin:10px 0 0}
 #sample small{margin-left:auto;font-size:11px}
 #sample.selected{color:var(--accent);background:var(--pale)}
 .connections{padding:9px 0 0;border-top:1px solid var(--border)}

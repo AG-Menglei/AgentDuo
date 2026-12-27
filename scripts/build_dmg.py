@@ -61,9 +61,11 @@ def build_app(stage, arch):
     # Explicit allowlist: exclude bin/agy, local configuration, caches and workspace data.
     for filename in (
         "src/agents.py", "src/duo.py", "src/evidence.py", "src/exchange.py", "src/room.py", "src/live.py",
-        "src/activity.py",
+        "src/activity.py", "src/remote.py",
         "bin/Google.command", "bin/OpenAI.command",
         "ui/index.html", "ui/app.js", "ui/markdown.js", "ui/markdown.css", "ui/style.css",
+        "ui/mobile/index.html", "ui/mobile/mobile.js", "ui/mobile/mobile.css",
+        "ui/mobile/icon.png", "ui/mobile/manifest.webmanifest",
         "ui/vendor/highlight.min.js", "ui/vendor/highlight.LICENSE",
         "ui/vendor/markdown-it.min.js", "ui/vendor/markdown-it.LICENSE",
     ):

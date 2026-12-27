@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import UniformTypeIdentifiers
 import WebKit
 
@@ -131,7 +132,9 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
                     buffer.removeSubrange(...pos)
                     DispatchQueue.main.async {
                         if let obj = try? JSONSerialization.jsonObject(with:record) as? [String:Any] {
-                            if obj["type"] as? String == "state" { self.working = obj["active"] is String }
+                            if let kind = obj["type"] as? String, ["state", "mobileActivity"].contains(kind) {
+                                self.working = obj["active"] is String
+                            }
                             if obj["type"] as? String == "markdownExport",
                                let filename = obj["filename"] as? String, let text = obj["text"] as? String {
                                 self.saveMarkdown(filename, text)
@@ -181,7 +184,16 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
     }
 
     func deliver(_ obj: [String:Any]) {
-        web.callAsyncJavaScript("window.receive(data)", arguments:["data":obj], in:nil, in:.page) { _ in }
+        var data = obj
+        // The QR contains only the address. Access is tied to the device selected on this Mac.
+        if obj["type"] as? String == "mobile", let address = obj["url"] as? String,
+           let filter = CIFilter(name:"CIQRCodeGenerator", parameters:["inputMessage":Data(address.utf8)]),
+           let image = filter.outputImage?.transformed(by:CGAffineTransform(scaleX:6, y:6)),
+           let bitmap = CIContext().createCGImage(image, from:image.extent),
+           let png = NSBitmapImageRep(cgImage:bitmap).representation(using:.png, properties:[:]) {
+            data["qr"] = "data:image/png;base64," + png.base64EncodedString()
+        }
+        web.callAsyncJavaScript("window.receive(data)", arguments:["data":data], in:nil, in:.page) { _ in }
     }
 
     func saveMarkdown(_ filename: String, _ text: String) {
@@ -232,9 +244,9 @@ final class DuoApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKN
             hasConversation = data["conversation"] as? Bool ?? false
             sidebarVisible = data["sidebar"] as? Bool ?? true
             window.title = data["title"] as? String ?? "AgentDuo"
-        case "pickFolder","pickFiles":
+        case "pickFolder","pickFiles","pickMobile":
             let picker = NSOpenPanel()
-            picker.canChooseDirectories = op == "pickFolder"
+            picker.canChooseDirectories = op != "pickFiles"
             picker.canChooseFiles = !picker.canChooseDirectories
             picker.allowsMultipleSelection = true
             picker.prompt = "选择"

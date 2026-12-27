@@ -10,10 +10,12 @@ import signal
 import subprocess
 import sys
 import threading
+from uuid import uuid4
 
 from agents import DEFAULT_SETTINGS, health, model_options, NAMES
 from evidence import open_output
 from live import Preview
+from remote import MobileService
 from room import (Discussion, make_job, read, listing, directory, cli_resume, pending_history,
                   MODES, SAMPLE, manuscript)
 
@@ -25,7 +27,7 @@ def emit(msg):
         print(json.dumps(msg, ensure_ascii=False), flush=True)
 
 
-def probe():
+def probe(status=None):
     # ThreadPoolExecutor joins all its workers at interpreter shutdown, even
     # when the parent probe is a daemon. A pending login check must not block quit.
     result = {}
@@ -36,6 +38,8 @@ def probe():
         worker.start()
     for worker in workers:
         worker.join()
+    if status is not None:
+        status.update(result)
     emit({"type": "health", "agents": result})
 
 
@@ -150,12 +154,69 @@ def preview_lines(folder, name, start, end, extras=()):
     return dict(result, first=first, lines=lines)
 
 
+class TaskController:
+    """Exactly one live runner is shared by the window and its paired devices."""
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.active = self.worker = self.run_id = None
+        self.catalogs = {}
+        self.health = {}
+
+    def running(self):
+        return self.active if self.worker and self.worker.is_alive() else None
+
+    def execute(self, req):
+        # Callers hold lock through authorization, version check and dispatch.
+        op, uid = req["op"], req.get("id")
+        active = self.active
+        busy = self.running() is not None
+        if op == "start":
+            if busy:
+                raise ValueError("请等待当前任务结束或先停止任务。")
+            previous = read(uid) if uid else {}
+            if uid and previous["updated"] != req.get("version"):
+                raise ValueError("任务已有新进展，请查看最新记录后再提交。")
+            if not isinstance(req.get("mode"), str) or req["mode"] not in MODES:
+                raise ValueError("请重新选择工作权限。")
+            d = make_job(req["body"], req["chair"], req["mode"], req.get("folder", ""),
+                         req.get("files", []), uid, models=req.get("models"),
+                         efforts=req.get("efforts"), participants=req.get("participants"),
+                         share_history=req.get("shareHistory", False), folders=req.get("folders"),
+                         schedule=req.get("schedule"))
+            if d["mode"] == "full":
+                # Older versions only granted the chair access during delivery.
+                granted = previous.get("fullAccessAgents", []) if previous.get("mode") == "full" else []
+                if any(k not in granted for k in d["participants"]) and req.get("confirmFull") is not True:
+                    raise ValueError("请先确认本轮参与者的完全访问权限。")
+                d["fullAccessAgents"] = [k for k in NAMES if k in granted or k in d["participants"]]
+            check_efforts(d, self.catalogs, previous)
+            active = Discussion(d, live=Preview()) if req.get("live") else Discussion(d)
+            uid = d["id"]
+            worker = threading.Thread(target=active.run, daemon=True)
+            worker.start()
+            self.run_id = uuid4().hex
+            self.active, self.worker = active, worker
+        elif op == "stop":
+            if not busy or active.d["id"] != uid:
+                raise ValueError("只能停止这台 Mac 当前正在执行的任务。")
+            active.stop.set()
+        elif op == "approve":
+            if (not busy or uid != active.d["id"] or active.stop.is_set() or
+                    active.d["mode"] != "edit" or not active.live):
+                raise ValueError("该审批已失效。")
+            active.live.answer(req.get("token"), req.get("allow"))
+            return uid
+        else:
+            raise ValueError("未知操作")
+        return uid
+
+
 def bridge():
-    active = None
-    worker = None
+    tasks = TaskController()
+    mobile = MobileService(tasks, emit)
     last = None
     checking = None
-    catalogs = {}
+    catalogs = tasks.catalogs
     fetching = {}
     os.chdir(Path.home())
     try:
@@ -164,7 +225,13 @@ def bridge():
                 req = json.loads(line)
                 op = req["op"]
                 uid = req.get("id")
-                busy = worker and worker.is_alive()
+                if op == "mobile":
+                    with mobile.lock:
+                        emit(mobile.configure(req))
+                    continue
+                with tasks.lock:
+                    active, worker = tasks.active, tasks.worker
+                    busy = tasks.running() is not None
                 if op == "live":
                     # Read only the coalesced in-memory preview between durable phase changes.
                     if (busy and active.live and uid == active.d["id"] and
@@ -176,7 +243,7 @@ def bridge():
                     op = "poll"
                 if op == "health":
                     if not checking or not checking.is_alive():
-                        checking = threading.Thread(target=probe, daemon=True)
+                        checking = threading.Thread(target=probe, args=(tasks.health,), daemon=True)
                         checking.start()
                     continue
                 if op == "models" and req.get("key") in NAMES:
@@ -185,41 +252,13 @@ def bridge():
                         fetching[key] = threading.Thread(target=send_models, args=(key, catalogs), daemon=True)
                         fetching[key].start()
                     continue
-                if op == "start":
-                    if busy:
-                        raise ValueError("请等待当前任务结束或先停止任务。")
-                    previous = read(uid) if uid else {}
-                    if uid and previous["updated"] != req.get("version"):
-                        raise ValueError("任务已有新进展，请查看最新记录后再提交。")
-                    if not isinstance(req.get("mode"), str) or req["mode"] not in MODES:
-                        raise ValueError("请重新选择工作权限。")
-                    d = make_job(req["body"], req["chair"], req["mode"], req.get("folder", ""),
-                                 req.get("files", []), uid, models=req.get("models"),
-                                 efforts=req.get("efforts"), participants=req.get("participants"),
-                                 share_history=req.get("shareHistory", False), folders=req.get("folders"),
-                                 schedule=req.get("schedule"))
-                    if d["mode"] == "full":
-                        # Older versions only granted the chair access during delivery.
-                        granted = previous.get("fullAccessAgents", []) if previous.get("mode") == "full" else []
-                        if any(k not in granted for k in d["participants"]) and req.get("confirmFull") is not True:
-                            raise ValueError("请先确认本轮参与者的完全访问权限。")
-                        d["fullAccessAgents"] = [k for k in NAMES if k in granted or k in d["participants"]]
-                    check_efforts(d, catalogs, previous)
-                    active = Discussion(d, live=Preview()) if req.get("live") else Discussion(d)
-                    uid = d["id"]
-                    worker = threading.Thread(target=active.run, daemon=True)
-                    worker.start()
+                if op in ("start", "stop", "approve"):
+                    with tasks.lock:
+                        uid = tasks.execute(req)
+                        active, worker = tasks.active, tasks.worker
                     last = None
-                elif op == "stop":
-                    if not busy or active.d["id"] != uid:
-                        raise ValueError("只能停止由此窗口发起且正在运行的任务。")
-                    active.stop.set()
-                elif op == "approve":
-                    if (not busy or uid != active.d["id"] or active.stop.is_set() or
-                            active.d["mode"] != "edit" or not active.live):
-                        raise ValueError("该审批已失效。")
-                    active.live.answer(req.get("token"), req.get("allow"))
-                    continue
+                    if op == "approve":
+                        continue
                 elif op == "exportMarkdown":
                     try:
                         emit(markdown_export(uid))
@@ -278,6 +317,8 @@ def bridge():
             except Exception as exc:
                 emit({"type": "error", "message": str(exc)})
     finally:
+        mobile.close()
+        active, worker = tasks.active, tasks.worker
         if worker and worker.is_alive():
             active.stop.set()
             worker.join(timeout=8)

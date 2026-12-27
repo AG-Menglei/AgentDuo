@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/mobile.css">
+<link rel="stylesheet" href="/markdown.css">
+<title>AgentDuo</title>
+<script src="/vendor/markdown-it.min.js" defer></script>
+<script src="/markdown.js" defer></script>
+<script src="/mobile.js" defer></script>
+</head>
+<body>
+<main>
+<section id="pair" hidden>
+ <img width="88" height="88" src="/icon.png" alt="">
+ <h1>连接 AgentDuo</h1>
+ <p id="pairError" role="status">正在连接 Mac…</p>
+ <button class="primary" id="retry">重新连接</button>
+ <small>保持 Tailscale 连接。在 Mac 的「连接手机」里选择这台设备并允许连接，页面将自动更新。</small>
+</section>
+<header hidden>
+ <button id="back" class="round" data-icon="back" aria-label="返回会话列表"></button>
+ <img id="logo" src="/icon.png" width="38" height="38" alt="">
+ <strong id="title">AgentDuo</strong>
+ <button id="host" class="chip"><i></i><span>连接中</span><b data-icon="down"></b></button>
+</header>
+<button id="offline" hidden>无法连接 Mac，点此重试</button>
+<button id="running" hidden></button>
+<section id="home" hidden>
+ <div class="line"><h1>会话</h1><button id="create" class="primary"><b data-icon="plus"></b>新建任务</button></div>
+ <label id="search"><b data-icon="search"></b><input type="search" id="query" placeholder="搜索项目或任务" aria-label="搜索项目或任务"></label>
+ <div id="history"></div>
+</section>
+<section id="chat" hidden>
+ <div id="tabs"><button id="talk" aria-pressed="true">全部讨论</button><button id="result">交付结果</button><small id="workspace"></small></div>
+ <div id="stream">
+  <div id="welcome" hidden>
+   <img width="72" height="72" src="/icon.png" alt="">
+   <h2>这次一起解决什么？</h2>
+   <p>任务会在 Mac 上执行，离开页面也会继续。</p>
+   <button id="project" class="chip"></button>
+  </div>
+  <div id="messages"></div><div id="live"></div>
+  <p id="detail"></p>
+ </div>
+ <button id="review" hidden></button>
+ <div id="executing" hidden><span></span><button id="stop" class="danger">停止任务</button></div>
+ <div id="composer">
+  <textarea rows="2" id="input" maxlength="16000" aria-label="任务内容" placeholder="描述任务，或继续追问…"></textarea>
+  <div class="line">
+   <button id="options" class="chip"><b data-icon="sliders"></b><span></span></button>
+   <button id="mode" class="chip"></button>
+   <button id="submit" aria-label="发送任务" class="primary round" data-icon="arrow" disabled></button>
+  </div>
+ </div>
+</section>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+ <div class="line"><h2 id="sheetTitle"></h2><button id="close" class="round" data-icon="close" aria-label="关闭"></button></div>
+ <div id="sheetContent"></div>
+</dialog>
+<div id="notice" hidden role="status"></div>
+</body>
+</html>

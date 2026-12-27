@@ -24,6 +24,23 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         #"""
         window.assertMD=(v,key)=>{if(!v)throw new Error(key)};
         assertMD($('exportMD').hidden,'no export for an empty composer');
+        $('phone').click();
+        receive({type:'mobile',enabled:false});
+        $('phoneSettings').querySelector('.confirm').click();
+        receive({type:'mobile',enabled:false,starting:true});
+        assertMD($('phoneSettings').innerText.includes('HTTPS'),'show certificate progress');
+        const mobile={type:'mobile',enabled:true,url:'https://mac.example.ts.net:47631/',
+          devices:[{id:'fixture',name:'Phone',online:true,ip:'100.64.0.3',allowed:false}],extra:[]};
+        receive(mobile);
+        assertMD(document.querySelector('.pair-url').textContent===mobile.url,'phone URL');
+        document.querySelector('.phone-row button').click();
+        mobile.devices[0].allowed=true;
+        receive(mobile);
+        assertMD($('phone').innerText.includes('已授权'),'phone indicator');
+        document.querySelector('.phone-row button').click();
+        $('close').click();
+        receive({type:'mobile',enabled:false});
+        assertMD($('cover').hidden,'phone status does not steal focus');
         window.codeText='def accept(now, start, ttl):\n    return now - start >= ttl\n';
         window.answer='## 缓存过期的边界条件\n\n当时间差 **恰好等于** `ttl` 时，键已过期。参考 [设计说明](https://example.com/docs) 和 [cache.py:18](src/cache.py:18)。\n\n| 场景 | 时间差 | 预期结果 |\n| :--- | ---: | :---: |\n| 到期前一秒 | 9 | 拒绝 |\n| 刚好到期 | 10 | 接纳 |\n\n```python\n'+codeText+'```\n\n> 过期判断应在容量检查之前完成。\n\n3. *第一项*\n   - 嵌套项目\n4. ~~删除项~~\n\n- [x] 已覆盖\n- [ ] 待验证\n\n---\n\n一个普通段落。';
         window.demo={id:'test',models:{},title:'缓存去重测试',folder:'/tmp/demo',status:'done',mode:'discuss',chair:'codex',updated:1,messages:[
@@ -456,6 +473,10 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             schedules.append(req["schedule"] as? String ?? "")
             if starts.count==2 { roots=req["folders"] as? [String] ?? [] }
         }
+        case "mobile":
+            if let action = req["action"] as? String, ["allow","revoke"].contains(action) {
+                guard req["device"] as? String == "fixture" else { exit(3) }
+            }
         case "approve":
             reviews.append((req["token"] as? String ?? "") + ((req["allow"] as? Bool == true) ? "+" : "-"))
         case "copy": copies.append(req["text"] as? String ?? "")
