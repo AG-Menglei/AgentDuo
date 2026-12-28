@@ -34,7 +34,7 @@ final class PhonePreview: NSObject, WKNavigationDelegate {
           if(path!=='/api/state')throw new Error('unexpected operation');
           const {id,version}=JSON.parse(options.body);
           const data={name:'Mac',macs:[{name:'Other Mac',url:'https://other.test.ts.net:47631/',online:true}],
-            rows:[],projects:['/proj'],active:null,health:{codex:'ready'},catalogs:{},defaults:{codex:{},agy:{}}};
+            rows:[],projects:['/proj'],active:null,health:{codex:'ready',agy:'ready'},catalogs:{},defaults:{codex:{},agy:{}}};
           if(id===sample.id&&version!==sample.updated)data.task=JSON.parse(JSON.stringify(sample));
           return {ok:true,status:200,json:async()=>data}
         };
@@ -76,6 +76,28 @@ final class PhonePreview: NSObject, WKNavigationDelegate {
         check(link.borderRadius===current.borderRadius&&link.borderRadius!=='0px'&&
           link.fontWeight===current.fontWeight&&link.textDecorationLine==='none','Mac picker links');
         check(document.documentElement.scrollWidth<=innerWidth,'horizontal overflow');
+        closeSheet();await open('');
+        check(DuoRoles.review(settings)&&settings.mode==='full','new phone review mode');
+        check($('options').textContent.includes('Codex 执行')&&$('welcome').textContent.includes('只读'),'visible roles');
+        $('input').value='部署到测试环境';controls();$('submit').click();
+        check($('sheet').open&&$('sheetContent').textContent.includes('Antigravity 只读'),'only Codex gets full permission');
+        closeSheet();showOptions();
+        const tap=selector=>$('sheetContent').querySelector(selector).click();
+        check($('sheetContent').querySelectorAll('[data-member]').length===2,'icon toggles');
+        check(!$('sheetContent').querySelector('option[value="both"],option[value="review"]'),'no role dropdown');
+        tap('[data-assign=agy]');
+        check(settings.executor==='agy'&&settings.chair==='agy','choose Antigravity executor');
+        tap('[data-schedule=parallel]');tap('[data-schedule=review]');
+        check(settings.executor==='agy'&&DuoRoles.review(settings),'retain choice');
+        check($('sheetContent').scrollWidth<=$('sheetContent').clientWidth+1,'picker fits');
+        tap('[data-member=agy]');tap('[data-member=codex]');
+        check(settings.participants.join()==='codex'&&!DuoRoles.review(settings),'one participant required');
+        tap('[data-member=agy]');check(DuoRoles.review(settings)&&settings.executor==='codex','review restored');
+        closeSheet();
+        Object.assign(sample,{updated:5,mode:'full',schedule:'review',executor:'codex',participants:['codex','agy'],
+          messages:[{who:'user',text:'部署'},{who:'codex',stage:'执行交付',text:'已完成'},{who:'agy',stage:'独立验收',text:'PASS'}]});
+        await open('chat');$('result').click();
+        check($('messages').textContent.includes('已完成')&&$('messages').textContent.includes('PASS'),'review result');
         return 'mobile draft sync, permissions, scroll and appearance passed';
         """#
     func start() throws {
@@ -88,7 +110,7 @@ final class PhonePreview: NSObject, WKNavigationDelegate {
         window.contentView = view
         view.navigationDelegate = self
         var html = try String(contentsOf:ui.appendingPathComponent("mobile/index.html"), encoding:.utf8)
-        for path in ["mobile.css", "markdown.css", "vendor/markdown-it.min.js", "markdown.js", "mobile.js"] {
+        for path in ["mobile.css", "roles.css", "markdown.css", "roles.js", "vendor/markdown-it.min.js", "markdown.js", "mobile.js"] {
             let source = try String(contentsOf:ui.appendingPathComponent(path.hasPrefix("mobile.") ? "mobile/" + path : path),encoding:.utf8)
             if path.hasSuffix(".css") {
                 html = html.replacingOccurrences(of:"<link rel=\"stylesheet\" href=\"/\(path)\">",with:"<style>\(source)</style>")

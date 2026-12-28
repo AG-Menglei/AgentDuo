@@ -17,7 +17,7 @@ from evidence import open_output
 from live import Preview
 from remote import MobileService
 from room import (Discussion, make_job, read, listing, directory, cli_resume, pending_history,
-                  MODES, SAMPLE, manuscript)
+                  MODES, SCHEDULES, SAMPLE, manuscript)
 
 write_lock = threading.Lock()
 
@@ -78,6 +78,8 @@ def check_efforts(data, catalogs, previous):
 
 def get_state(uid, raw=False):
     d = read(uid)
+    if d["status"] == "running" and d.get("executor") and d["exchanges"]:
+        d["activeMode"] = d["exchanges"][-1]["mode"]
     d["pendingHistory"] = [key for key in NAMES if pending_history(d, key)]
     # Keep local execution details out of messages shared with either CLI.
     for rec in d["exchanges"]:
@@ -182,13 +184,14 @@ class TaskController:
                          req.get("files", []), uid, models=req.get("models"),
                          efforts=req.get("efforts"), participants=req.get("participants"),
                          share_history=req.get("shareHistory", False), folders=req.get("folders"),
-                         schedule=req.get("schedule"))
+                         schedule=req.get("schedule"), executor=req.get("executor"))
             if d["mode"] == "full":
-                # Older versions only granted the chair access during delivery.
-                granted = previous.get("fullAccessAgents", []) if previous.get("mode") == "full" else []
-                if any(k not in granted for k in d["participants"]) and req.get("confirmFull") is not True:
+                # Never transfer a previous executor's consent to a newly chosen writer.
+                granted = d.get("fullAccessAgents", []) if previous.get("mode") == "full" else []
+                writers = [d["executor"]] if d.get("executor") else d["participants"]
+                if any(k not in granted for k in writers) and req.get("confirmFull") is not True:
                     raise ValueError("请先确认本轮参与者的完全访问权限。")
-                d["fullAccessAgents"] = [k for k in NAMES if k in granted or k in d["participants"]]
+                d["fullAccessAgents"] = [k for k in NAMES if k in granted or k in writers]
             check_efforts(d, self.catalogs, previous)
             active = Discussion(d, live=Preview()) if req.get("live") else Discussion(d)
             uid = d["id"]
@@ -344,8 +347,9 @@ def cli():
     access.add_argument("--discuss", dest="mode", action="store_const", const="discuss", help="只读分析")
     access.add_argument("--edit", dest="mode", action="store_const", const="edit", help="项目内编辑")
     access.add_argument("--full-access", dest="mode", action="store_const", const="full",
-                        help="完全访问，本轮参与者均可在沙盒外执行命令，无逐条审批")
-    run.add_argument("--schedule", choices=["parallel", "serial"], help="双方并行或串行执行，单聊忽略")
+                        help="完全访问，执行者可在沙盒外运行命令，无逐条审批。review 仅授权执行人")
+    run.add_argument("--schedule", choices=SCHEDULES, help="review 指定一位执行人，其他参与者只读复核。也可并行或串行")
+    run.add_argument("--executor", choices=NAMES, help="指定唯一执行人，隐含 --schedule review，追问可以更换")
     run.add_argument("--continue-id")
     args = p.parse_args()
     if args.command == "bridge":
@@ -374,7 +378,7 @@ def cli():
         if not previous and args.lead and args.lead not in participants:
             raise ValueError("新任务的主持人必须在所选参与者中。")
     d = make_job(body, lead, mode, files=args.file, uid=args.continue_id, folders=args.folder,
-                 participants=participants, share_history=args.share_history, schedule=args.schedule)
+                 participants=participants, share_history=args.share_history, schedule=args.schedule, executor=args.executor)
     agent = Discussion(d)
     print("AgentDuo", d["id"], file=sys.stderr, flush=True)
     for sig in (signal.SIGINT, signal.SIGTERM):

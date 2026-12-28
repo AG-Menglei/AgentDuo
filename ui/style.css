@@ -181,27 +181,22 @@ footer>#context{flex:none;margin:0 0 0 3px}
 #modelBrief{font-size:12px;color:var(--dim);font-weight:400;overflow:hidden;text-overflow:ellipsis;margin-left:2px}
 main:not(.history) #modelBrief,.history #modelMode{display:none}
 .history #modelToggle{flex-shrink:0;max-width:51%}
-#modelPanel{position:absolute;right:0;bottom:calc(100% + 7px);z-index:8;width:min(630px,100%);padding:14px 14px 10px;border:1px solid var(--border);border-radius:17px;background:var(--raised);color:var(--ink);box-shadow:var(--shadow)}
+#modelPanel{position:absolute;right:0;bottom:calc(100% + 7px);z-index:8;width:min(630px,100%);max-height:calc(100vh - 236px);overflow:auto;padding:14px 14px 10px;border:1px solid var(--border);border-radius:17px;background:var(--raised);color:var(--ink);box-shadow:var(--shadow)}
 #modelActions{display:flex;align-items:center;gap:10px}
 #modelActions #sync{margin:0 2px;min-width:0;cursor:pointer}
 #modelDone{margin-left:auto;padding:6px 14px;color:var(--accent);background:var(--pale);font-size:13px;font-weight:560}
 #modelDone:hover{background:var(--primary);color:var(--on-primary)}
 #routing{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
-#participants{display:inline-flex;gap:2px;background:var(--fill);border:1px solid var(--border);border-radius:11px;padding:3px}
-#participants button{padding:6px 12px;gap:5px;font-size:13px;line-height:18px;font-weight:500;color:var(--dim);transition:none}
-#participants svg{width:16px;height:16px}
-#participants [aria-pressed=true]{color:var(--accent);background:var(--raised);box-shadow:0 1px 4px #29255e24,inset 0 0 0 1px #6154df1c;font-weight:600}
-#participants [data-participants=agy][aria-pressed=true]{color:var(--signal)}
+#roleHint{font-size:13px;font-weight:540}
 #calls{font-size:12px;color:var(--dim);margin-right:4px}
 #sync{display:flex;align-items:center;gap:6px;margin:0 2px 9px;font-size:12px;color:var(--dim);cursor:pointer}
 #shareHistory{appearance:checkbox;-webkit-appearance:checkbox;accent-color:var(--accent);margin:0;cursor:pointer}
-#models{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 11px}
+#models{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr));gap:10px;margin:0 0 11px}
 .agentModels{min-width:0;border:1px solid var(--border);border-radius:13px;background:var(--raised);overflow:hidden}
 .model{position:relative;display:flex;align-items:center;gap:8px;min-width:0;padding:0 10px;height:39px;font-size:13px;font-weight:580;cursor:pointer}
-.model .avatar{width:23px;height:23px;border-radius:7px}.model .avatar svg{width:16px}
 .model select{min-width:0;flex:1;height:100%;color:var(--dim);text-align:right;text-align-last:right;text-overflow:ellipsis;padding-right:20px;font-weight:450}
 .model i{position:absolute;right:10px;pointer-events:none;color:var(--dim)}.model i svg{width:15px}
-.model.effort{height:32px;padding-left:41px;font-size:12px;color:var(--dim);font-weight:450;border-top:1px solid var(--border)}
+.model.effort{height:34px;padding-left:10px;font-size:12px;color:var(--dim);font-weight:450;border-top:1px solid var(--border)}
 .model:hover,.model:focus-within{background:var(--subtle)}.agentModels:focus-within{border-color:var(--focus);box-shadow:0 0 0 2px var(--pale)}
 .model select:disabled{cursor:default;color:var(--dim);opacity:.8}
 #models.solo{grid-template-columns:minmax(0,1fr)}
@@ -379,7 +374,7 @@ div.activity-step .step-title:before{content:"";width:6px;height:6px;margin-righ
 
 @media(max-height:690px){#welcome{margin-bottom:20px}.duet svg{height:68px}#bottom{padding-bottom:24px}#examples{margin-top:9px}}
 @media(max-height:650px){#welcome{margin-bottom:14px}.duet svg{height:57px}.duet{margin-bottom:4px}#intro{margin-top:6px}main:not(.history) textarea{min-height:65px}#bottom{padding-bottom:12px}#examples{margin-top:2px}}
-@media(max-width:980px){aside{width:216px;padding-left:11px;padding-right:11px}.agent{gap:6px}#bottom{width:calc(100% - 55px)}.choose{padding:6px}.model{font-size:12px;gap:6px;padding:0 8px}.model.effort{padding-left:37px}}
+@media(max-width:980px){aside{width:216px;padding-left:11px;padding-right:11px}.agent{gap:6px}#bottom{width:calc(100% - 55px)}.choose{padding:6px}.model{font-size:12px;gap:6px;padding:0 8px}.model.effort{padding-left:8px}}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

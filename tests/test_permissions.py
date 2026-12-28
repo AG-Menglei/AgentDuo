@@ -74,6 +74,121 @@ class Modes(unittest.TestCase):
         self.execute(uid=job["id"], chair="agy", mode="discuss", participants=["codex"])
         self.assertEqual(self.calls[-1][2:4], (False,False))
 
+    def test_codex_execution_and_read_only_objections(self):
+        job = room.make_job("部署到测试环境", mode="full", folder=self.work)
+        self.assertEqual(job["schedule"], "review")
+        stages = []
+        def reply(key, sid, edit, prompt, folder, stop, **options):
+            stage = prompt.splitlines()[0].split(" · ")[-1]
+            stages.append((key, stage))
+            self.assertEqual(sid, self.ids[key] if len(stages) > 2 else None)
+            if key == "agy":
+                self.assertFalse(edit or options.get("full"))
+                self.assertIsNone(options["review"])
+                self.assertIn("本阶段不允许运行终端命令", prompt)
+                cmd, _ = agents.arguments(key, sid, edit, prompt)
+                self.assertIn("--sandbox", cmd)
+                self.assertNotIn("--dangerously-skip-permissions", cmd)
+                deny = json.loads(cmd[cmd.index("--settings")+1])["permissions"]["deny"]
+                self.assertTrue({"command(*)", "write_file(*)", "mcp(*)"}.issubset(deny))
+            else:
+                self.assertTrue(edit and options["full"])
+                self.assertNotIn("不要运行线上操作", prompt)
+                self.assertIn("执行线上操作和部署", prompt)
+            if stage == "只读质疑":
+                self.assertIn("部署到测试环境", prompt)
+                self.assertIn("方案证据", prompt)
+                return self.ids[key], "缺少版本校验"
+            if stage == "执行交付":
+                self.assertIn("缺少版本校验", prompt)
+                (self.work / "out.txt").write_text("demo")
+                return self.ids[key], "DUO_FILE: out.txt"
+            if stage == "独立验收":
+                if len(stages) == 4:
+                    self.assertIn('"file": "out.txt"', prompt)
+                    return self.ids[key], "REVISE\n核实版本"
+                self.assertIn("已核实", prompt)
+                return self.ids[key], "PASS"
+            if stage == "修订交付":
+                self.assertIn("核实版本", prompt)
+                return self.ids[key], "已核实"
+            return self.ids[key], "方案证据"
+
+        with patch.object(room, "invoke", reply), patch.object(agents, "executable", return_value="mock"):
+            room.Discussion(job, live=Preview()).run()
+        self.assertEqual(job["status"], "done", job["detail"])
+        self.assertEqual(stages, [("codex", "执行计划"), ("agy", "只读质疑"), ("codex", "执行交付"),
+                                  ("agy", "独立验收"), ("codex", "修订交付"), ("agy", "独立验收")])
+        self.assertEqual([x["mode"] for x in job["exchanges"]], ["full", "discuss"] * 3)
+        self.assertIn("Antigravity 只读复核", room.manuscript(job, export=True))
+        self.assertEqual(room.make_job("继续", uid=job["id"])["schedule"], "review")
+
+    def test_review_preserves_original_chair_and_never_promotes_the_reviewer(self):
+        old = self.execute(chair="agy", mode="full", folder=self.work, participants=["agy"])
+        self.calls.clear()
+        job = self.execute(uid=old["id"], chair="agy", participants=["codex", "agy"],
+                           schedule="review", mode="edit", share_history=True)
+        self.assertEqual([(k, w, f) for k, _, w, f, _ in self.calls],
+                         [("codex", False, False), ("agy", False, False),
+                          ("codex", True, False), ("agy", False, False)])
+        self.assertEqual(self.calls[1][1], self.ids["agy"])
+        self.assertFalse(room.pending_history(job, "codex"))
+        self.calls.clear()
+        self.execute(uid=old["id"], chair="agy", mode="discuss")
+        self.assertTrue(all(not c[2] and not c[3] for c in self.calls))
+        with self.assertRaises(ValueError):
+            room.make_job("单聊", schedule="review", participants=["agy"])
+        for executor in ("unknown", "", ["agy", "codex"]):
+            with self.assertRaises(ValueError):
+                room.make_job("错误角色", schedule="review", executor=executor)
+        with self.assertRaises(ValueError):
+            room.make_job("错误模式", schedule="serial", executor="codex")
+
+    def test_review_with_a_third_agent_and_one_revision(self):
+        # Synthetic adapter. The non-executor must never receive the other reviewer's vote.
+        team = {"third": "审查员"}
+        votes = []
+        def reply(key, sid, edit, prompt, folder, stop):
+            stage = prompt.splitlines()[0].split(" · ")[-1]
+            self.assertEqual(edit, key == "third")
+            self.assertIn("本轮仅 审查员 负责执行", prompt)
+            if stage == "只读质疑":
+                self.assertIn("先核对配置", prompt)
+                self.assertNotIn("第一位的意见", prompt)
+                return key, "第一位的意见" if key == "codex" else "第二位的意见"
+            if stage in ("执行交付", "修订交付"):
+                if stage == "执行交付":
+                    self.assertIn("第一位的意见", prompt)
+                    self.assertIn("第二位的意见", prompt)
+                (self.work / "artifact.txt").write_text("tested")
+                return key, "DUO_FILE: artifact.txt"
+            if stage == "独立验收":
+                self.assertIn('"file": "artifact.txt"', prompt)
+                self.assertNotIn("评审投票", prompt)
+                votes.append(key)
+                return key, ("REVISE" if len(votes) == 2 else "PASS") + "\n评审投票"
+            return key, "先核对配置"
+        with patch.dict(room.NAMES, team), patch.dict(room.LABEL, team):
+            job = room.make_job("验证", mode="full", folder=self.work, executor="third", models={}, efforts={})
+            room.Discussion(job, provider=reply).run()
+            self.assertEqual(job["status"], "done", job["detail"])
+            self.assertEqual(votes, ["codex", "agy"] * 2)
+            self.assertEqual(len(job["exchanges"]), 9)
+            self.assertIn("审查员 执行", room.manuscript(job, export=True))
+            with self.assertRaises(ValueError):
+                room.make_job("未参与", executor="third", participants=["codex", "agy"])
+
+    def test_critique_failure_stops_before_execution(self):
+        def fail(key, sid, edit, prompt, folder, stop, **opts):
+            self.calls.append(key)
+            if key == "agy":
+                raise ValueError("复核不可用")
+            return self.ids[key], "计划"
+        job = room.make_job("部署", mode="full", schedule="review")
+        room.Discussion(job, provider=fail).run()
+        self.assertEqual(job["status"], "failed")
+        self.assertEqual(self.calls, ["codex", "agy"])
+
     def test_serial_operations_and_handoff(self):
         path = self.work / "change.txt"
         seen = []

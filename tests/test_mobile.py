@@ -263,6 +263,39 @@ class Phone(unittest.TestCase):
         self.post("start", dict(follow, version=task["updated"]), 409)
         self.assertEqual(self.calls[-1], ("codex", False, False))
 
+    def test_only_codex_gets_full_access_in_review(self):
+        self.allow()
+        full = dict(self.job, mode="full", participants=["codex", "agy"], schedule="review")
+        self.post("start", full, 409)
+        uid = self.post("start", dict(full, confirmFull=True))["id"]
+        task = self.finish(uid)
+        self.assertEqual(task["fullAccessAgents"], ["codex"])
+        self.assertEqual(task["schedule"], "review")
+        self.assertEqual(self.calls, [("codex", True, True), ("agy", False, False)] * 2)
+        for schedule in ("serial", "parallel"):
+            self.post("start", dict(full, schedule=schedule, id=uid, version=task["updated"]), 409)
+        self.post("start", dict(full, id=uid, version=task["updated"]))
+        task = self.finish(uid)
+        self.assertEqual(self.calls, [("codex", True, True), ("agy", False, False)] * 4)
+        self.post("start", dict(full, schedule="serial", id=uid, version=task["updated"], confirmFull=True))
+        task = self.finish(uid)
+        self.assertEqual(task["fullAccessAgents"], ["codex", "agy"])
+        self.post("start", dict(full, id=uid, version=task["updated"]))
+        task = self.finish(uid)
+        self.assertEqual(task["fullAccessAgents"], ["codex"])
+        self.post("start", dict(full, schedule="serial", id=uid, version=task["updated"]), 409)
+        switch = dict(full, id=uid, version=task["updated"], executor="agy")
+        self.post("start", switch, 409)
+        self.post("start", dict(switch, confirmFull=True))
+        task = self.finish(uid)
+        self.assertEqual(task["executor"], "agy")
+        self.assertEqual(task["fullAccessAgents"], ["agy"])
+        self.assertEqual(self.calls[-4:], [("agy", True, True), ("codex", False, False)] * 2)
+        self.assertEqual(task["messages"][-5]["executor"], "agy")
+        self.post("start", dict(switch, version=task["updated"], executor="codex"), 409)
+        self.post("start", dict(full, id=uid, version=task["updated"]))
+        self.assertEqual(self.finish(uid)["executor"], "agy")
+
     def test_phone_cannot_inject_desktop_operations_or_files(self):
         self.allow()
         for changes in ({"op": "reveal"}, {"files": [str(self.home)]}, {"folders": [str(self.home)]},

@@ -1,0 +1,30 @@
+/* Shared by the desktop model panel and the phone settings sheet. */
+.duo-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr));gap:10px;margin:0 0 9px}
+.duo-member{display:flex;align-items:center;border-radius:13px;gap:4px;border:1px solid var(--edge);padding:3px 6px 3px 3px;background:var(--subtle)}
+.duo-member[data-active=true]{background:var(--surface);border-color:var(--accent)}
+.duo-member button{border-radius:9px;color:var(--ink);gap:9px;font-size:14px;white-space:nowrap;line-height:1.3}
+.duo-member [data-member]{padding:5px 7px;min-height:38px;justify-content:flex-start;flex:1;min-width:0;font-weight:600}
+.duo-member [data-member] span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duo-member button[aria-disabled=true]{cursor:default}
+.duo-member button:not([aria-disabled=true]):active{background:var(--fill)}
+.duo-member .duo-symbol{position:relative;display:grid;place-items:center;color:white;background:var(--accent);width:28px;height:28px;border-radius:9px;flex:none}
+.duo-member .duo-symbol svg{width:19px;height:19px}
+.duo-member [data-member=codex] .duo-symbol{background:linear-gradient(140deg,#796de9,#4739c6)}
+.duo-member [data-member=agy] .duo-symbol{background:linear-gradient(140deg,#15998b,#006476)}
+.duo-member [aria-pressed=false] .duo-symbol{background:var(--dim)}
+.duo-member [aria-pressed=true] .duo-symbol:after{content:'✓';position:absolute;right:-4px;bottom:-3px;border-radius:50%;font:bold 10px/14px system-ui;text-align:center;width:14px;background:var(--ink);color:var(--surface);box-shadow:0 0 0 2px var(--surface)}
+.duo-member [data-assign],.duo-member small{font-size:12px;padding:6px 9px;color:var(--dim);flex:none}
+.duo-member [data-assign]{background:var(--subtle);border:1px solid var(--border);font-weight:540}
+.duo-member [data-assign][aria-pressed=true]{background:var(--pale);color:var(--accent);border-color:transparent;font-weight:620}
+.duo-member [data-assign][aria-disabled=false]:after{content:'⇄';font-weight:600;font-size:14px}
+.duo-members button:focus-visible,.duo-schedules button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(hover:hover){.duo-member [aria-disabled=false]:hover{background:var(--pale);color:var(--accent)}}
+#sheet .duo-members{grid-template-columns:1fr;gap:8px}
+#sheet .duo-member button{min-height:44px;font-size:15px}
+#sheet .duo-member [data-assign]{font-size:14px;padding-inline:12px}
+#sheet .duo-symbol{height:32px;width:32px}
+#sheet .role-help{font-size:14px;color:var(--dim);line-height:1.5;margin:12px 0 8px}
+.duo-schedules{display:flex;gap:3px;border-radius:12px;padding:3px;background:var(--fill);margin:10px 0}
+.duo-schedules button{flex:1;font-size:14px;color:var(--dim);min-height:44px;border-radius:10px}
+.duo-schedules button[aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px #17172d1c}
+@media(max-width:370px){#sheet .duo-member [data-assign]{padding:6px;font-size:13px;gap:4px}#sheet .duo-member [data-member]{padding:5px 4px;font-size:14px}}

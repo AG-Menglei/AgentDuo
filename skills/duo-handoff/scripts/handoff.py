@@ -182,8 +182,9 @@ def report(uid):
 
 def launch(args, raw, folders, brief, receipt):
     mode = {"edit": "--edit", "discuss": "--discuss", "full": "--full-access"}[args.mode]
+    schedule = args.schedule or ("review" if args.lead == "codex" and args.mode == "full" else "serial")
     command = [str(DUO), "run", "--lead", args.lead, "--participants", "both",
-               "--schedule", args.schedule, mode]
+               "--schedule", schedule, mode]
     for path in folders:
         command.extend(["--folder", path])
     # The CLI echoes the entire transcript on stdout. Keep it out of Codex tool logs.
@@ -229,7 +230,7 @@ def main():
     parser.add_argument("--folder", action="append", default=[])
     parser.add_argument("--lead", choices=("codex", "agy"), default="codex")
     parser.add_argument("--mode", choices=("discuss", "edit", "full"), default="discuss")
-    parser.add_argument("--schedule", choices=("serial", "parallel"), default="serial")
+    parser.add_argument("--schedule", choices=("serial", "parallel", "review"))
     args = parser.parse_args()
     os.umask(0o077)
     info, raw = snapshot()

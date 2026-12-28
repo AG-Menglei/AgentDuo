@@ -23,6 +23,8 @@ ASSETS = {
     "/": ("mobile/index.html", "text/html; charset=utf-8"),
     "/mobile.css": ("mobile/mobile.css", "text/css"),
     "/mobile.js": ("mobile/mobile.js", "text/javascript"),
+    "/roles.js": ("roles.js", "text/javascript"),
+    "/roles.css": ("roles.css", "text/css"),
     "/icon.png": ("mobile/icon.png", "image/png"),
     "/manifest.webmanifest": ("mobile/manifest.webmanifest", "application/manifest+json"),
     "/markdown.js": ("markdown.js", "text/javascript"),
@@ -319,7 +321,7 @@ class MobileService:
                 return {"id": uid}
 
     def start(self, data):
-        keys = "id version chair mode participants schedule folders models efforts body confirmFull"
+        keys = "id version chair mode participants schedule executor folders models efforts body confirmFull"
         if set(data).difference(keys.split()) or data.get("mode") not in MODES:
             raise ValueError("请检查任务设置。")
         if not isinstance(data.get("body"), str) or len(data["body"]) > 16000:
@@ -338,7 +340,8 @@ class MobileService:
                 or workspace_paths(paths) != paths):
             raise ValueError("请选择 Mac 上已有的项目。")
         participants = data.get("participants", old.get("participants", NAMES))
-        if data["mode"] == "edit" and old and old["chair"] not in participants:
+        if (data["mode"] == "edit" and old and old["chair"] not in participants and
+                data.get("schedule", old.get("schedule")) != "review"):
             raise ValueError("项目内编辑需要主持人参与。")
         for key, model in data.get("models", {}).items():
             if (model and model not in self.tasks.catalogs.get(key, {}) and
@@ -361,9 +364,9 @@ class MobileService:
                 result["removed"] = True
             elif row["updated"] != data.get("version"):
                 task = read(uid)
-                public = fields(task, "id title status detail chair mode participants schedule models efforts "
+                public = fields(task, "id title status detail chair mode participants schedule executor models efforts "
                                       "folders updated fullAccessAgents")
-                public["messages"] = [fields(m, "time who stage text model effort notice mode participants")
+                public["messages"] = [fields(m, "time who stage text model effort notice mode participants schedule executor")
                                       for m in task["messages"]]
                 result["task"] = public
             if uid == active and running.live:

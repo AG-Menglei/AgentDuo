@@ -122,7 +122,7 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
           assertMD(send.right<=innerWidth&&send.bottom<=innerHeight&&send.width>=35,'send remains visible');
         };
         checkFit();
-        document.querySelector('[data-participants=agy]').click();
+        document.querySelector('[data-member=codex]').click();
         assertMD($('schedule').hidden,'solo hides schedule');
         assertMD($('codexSettings').hidden&&$('modelMode').textContent==='仅 Antigravity','solo menu');
         $('agyEffort').value='low';$('agyEffort').dispatchEvent(new Event('change'));
@@ -130,7 +130,7 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         $('modelDone').click();
         assertMD($('modelPanel').hidden,'close menu');
         $('modelToggle').click();
-        document.querySelector('[data-participants=both]').click();
+        document.querySelector('[data-member=codex]').click();
         assertMD(!$('schedule').hidden,'duo schedule visible');
         $('agyEffort').value='high';$('agyEffort').dispatchEvent(new Event('change'));
         checkFit();
@@ -346,7 +346,23 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         document.querySelector('.project-add').click();
         assertMD(chosenFolders().length===1&&chosenFolders()[0]===project.folder,'new task never auto grants extras');
         assertMD(selectedMode()==='full'&&$('mode').textContent.includes('完全访问'),'new full default');
-        assertMD(selectedSchedule()==='serial'&&$('schedule').getBoundingClientRect().bottom<innerHeight,'new serial default');
+        assertMD(selectedSchedule()==='review'&&$('schedule').getBoundingClientRect().bottom<innerHeight,'new review default');
+        assertMD($('intro').textContent.includes('只读')&&$('calls').textContent.includes('4–6'),'review roles');
+        $('modelToggle').click();
+        window.assigned=k=>document.querySelector('[data-assign='+k+']');
+        const member=k=>document.querySelector('[data-member='+k+']');
+        assertMD(assigned('codex').textContent==='执行人'&&assigned('agy').textContent==='只读评审','default assignment');
+        assigned('agy').click();
+        assertMD(selectedRoles().executor==='agy'&&$('fullScope').textContent.includes('仅 Antigravity'),'swap executor');
+        member('agy').click();member('codex').click();
+        assertMD(participants().join()==='codex'&&member('codex').getAttribute('aria-pressed')==='true','preserve last selection');
+        member('agy').click();
+        assertMD(selectedRoles().executor==='codex'&&$('modelPanel').scrollWidth<=$('modelPanel').clientWidth+1,'restore collaboration');
+        $('modelDone').click();
+        assertMD(!$('notice').classList.contains('parallel-risk')&&$('fullScope').textContent.includes('仅 Codex'),'only Codex writes');
+        $('task').value='部署测试环境';inputs();$('send').click();
+        assertMD(!$('cover').hidden&&$('info').textContent.includes('Antigravity 只读')&&!$('info').textContent.includes('Codex 和 Antigravity'),'role consent');
+        $('close').click();
         document.querySelector('[data-schedule=parallel]').click();
         assertMD($('notice').textContent.includes('串行')&&$('intro').textContent.includes('并行'),'parallel warning');
         $('mode').click();
@@ -389,6 +405,21 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         assertMD(!$('cover').hidden&&!submitting,'new full participant needs consent');
         $('close').click();
         assertMD($('schedule').getBoundingClientRect().right<innerWidth,'buttons fit');
+        document.querySelector('[data-schedule=review]').click();
+        $('task').value='部署到测试环境';inputs();$('send').click();
+        assertMD(submitting&&$('cover').hidden,'Codex-only grant covers a read-only reviewer');
+        const reviewed={...fullProject,updated:303,fullAccessAgents:['codex'],schedule:'review',executor:'codex',messages:[
+          demo.messages[0],{who:'codex',stage:'执行交付',text:'部署验证结果',time:1020},
+          {who:'agy',stage:'独立验收',text:'PASS',time:1021}]};
+        receive({type:'state',started:true,task:reviewed,rows:records,active:null});
+        document.querySelector('[data-tab=result]').click();
+        assertMD($('messages').textContent.includes('部署验证结果')&&$('messages').textContent.includes('PASS'),'review delivery');
+        $('modelToggle').click();assigned('agy').click();$('modelDone').click();
+        $('task').value='切换执行人';inputs();$('send').click();
+        assertMD(!$('cover').hidden&&$('info').textContent.includes('Codex 只读')&&!submitting,'new executor needs consent');$('close').click();
+        document.querySelector('[data-schedule=serial]').click();
+        $('task').value='切换执行方式';inputs();$('send').click();
+        assertMD(!$('cover').hidden&&!submitting,'widening reviewer access requires consent');$('close').click();
         true
         """#,
         #"""
@@ -444,7 +475,7 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         """#,
         #"""
         $('modelToggle').click();
-        document.querySelector('[data-participants=agy]').click();
+        document.querySelector('[data-member=codex]').click();
         $('modelDone').click();
         assertMD($('welcome').dataset.speaker==='agy'&&getComputedStyle(document.querySelector('.mark-codex')).display==='none','single speaker mark');
         performCommand('sidebar');
@@ -496,9 +527,9 @@ final class Preview: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
     func run(_ i:Int) {
         if i == checks.count {
-            guard starts == ["请比较两组数据。\n保留时间范围。","运行离线测试","测试完全访问","继续","切回只读"],
-                  modes == ["discuss","edit","full+","full","discuss"],
-                  schedules == ["serial","serial","parallel","serial","serial"],
+            guard starts == ["请比较两组数据。\n保留时间范围。","运行离线测试","测试完全访问","继续","切回只读","部署到测试环境"],
+                  modes == ["discuss","edit","full+","full","discuss","full"],
+                  schedules == ["serial","serial","parallel","serial","serial","review"],
                   reviews == ["one+","two-"],
                   exports == ["test","test","test"],
                   roots == ["/workspace/AgentDuo","/workspace/tools","/workspace/common","/workspace/docs"],

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const names={codex:'Codex',agy:'Antigravity',user:'你'};
+const names={...DuoRoles.names,user:'你'};
+const agentKeys=Object.keys(DuoRoles.names);
 const statusLabels={running:'协作中',done:'已完成',stopped:'已停止',attention:'待确认',failed:'未完成'};
 const shapes={
  phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2',
@@ -9,7 +10,7 @@ const shapes={
  parallel:'M3 7h17m-4-4 4 4-4 4M3 17h17m-4-4 4 4-4 4',
  serial:'M3 12h7m-4-4 4 4-4 4m7-4h8m-4-4 4 4-4 4',
  pair:'M14 5H8a5 5 0 0 0-5 5v9l4-4h3 M10 19h6a5 5 0 0 0 5-5V5l-4 4h-3a5 5 0 0 0-5 5',
- codex:'m6 7 5 5-5 5m7 0h5',agy:'M3 17 Q6 17 9 9 C11 4 13 4 15 9 Q18 17 21 17',
+ ...DuoRoles.paths,
  plus:'M5 12h14M12 5v14',search:'M20 20l-5-5 M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
  reload:'M20 4v6h-6 M20 10a8 8 0 1 0-.7 6',up:'M12 20V4M5 11l7-7 7 7',down:'M6 9l6 6 6-6',
  help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9.5 9a2.6 2.6 0 1 1 4 2.3Q12 12 12 14m0 3h.01',
@@ -25,6 +26,18 @@ const shapes={
  chat:'M4 5h16v12H9l-5 4z'
 };
 function icon(k){return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+shapes[k]+'"/></svg>'}
+for(const key of agentKeys){
+ const item=newEl('div','agent'),status=newEl('button','status','检测中');status.id=key;
+ item.append(newEl('b','avatar '+key),names[key],status);
+ document.querySelector('.connections').append(item);
+ const badge=newEl('b','avatar '+key);badge.id=key+'Badge';document.querySelector('.model-badges').append(badge);
+ const form=$('modelForm').content.firstElementChild.cloneNode(true);
+ form.id=key+'Settings';form.setAttribute('aria-label',names[key]);
+ const [model,effort]=form.querySelectorAll('select');
+ model.id=key+'Model';model.setAttribute('aria-label',names[key]+' 模型');
+ effort.id=key+'Effort';effort.setAttribute('aria-label',names[key]+' 思考强度');
+ $('models').append(form);
+}
 document.querySelectorAll('i[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 document.querySelectorAll('.avatar').forEach(e=>e.innerHTML=icon(e.classList[1]));
 function newEl(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e}
@@ -33,9 +46,17 @@ function send(op,payload={}){window.webkit.messageHandlers.duo.postMessage({op,.
 function copy(text){send('copy',{text})}
 let table=[],task=null,selected=null,tab='talk',folderDraft=null,folderOptions=[],files=[],active=null,submitting=false,states={},verified=false,tid,renderStamp='';
 let awaiting=null;
-let modeDraft=null,scheduleDraft=null;
-const scheduleNames={parallel:'并行',serial:'串行'};
-const selectedSchedule=()=>scheduleDraft??task?.schedule??'serial';
+let modeDraft=null,scheduleDraft=null,executorDraft=null;
+const scheduleNames={review:'指定执行人',parallel:'并行',serial:'串行'};
+const selectedSchedule=()=>participants().length>2?'review':scheduleDraft??(task&&task.participants?.length!==1?(task.schedule||'serial'):'review');
+function selectedRoles(){
+ const keys=participants(),solo=keys.length===1,schedule=solo?'serial':selectedSchedule();
+ const choice=executorDraft??task?.executor??'codex';
+ const lead=keys.includes(choice)?choice:keys[0];
+ const role={participants:keys,schedule,chair:task?.chair||lead};
+ if(schedule==='review')role.executor=lead;
+ return role
+}
 function drawSchedule(solo){
  const panel=$('schedule'),running=task?.status==='running',value=selectedSchedule();
  if(running&&panel.parentElement!==$('activity'))$('permissions').before(panel);
@@ -43,7 +64,7 @@ function drawSchedule(solo){
  panel.hidden=solo;$('shortcuts').hidden=!solo;
  panel.setAttribute('aria-label',running?'下轮执行方式':'双方执行方式');
  for(const b of panel.querySelectorAll('button')){
-  b.disabled=submitting;
+  b.disabled=submitting||(participants().length>2&&b.dataset.schedule!=='review');
   b.setAttribute('aria-pressed',String(b.dataset.schedule===value))
  }
 }
@@ -64,17 +85,20 @@ function drawAccess(mode){
  $('mode').querySelector('span').textContent=(running?'下轮 · ':'')+modeNames[mode];
  $('mode').title=running?'本轮为'+modeNames[task.mode]+'。切换仅对下一轮生效。':'选择工作权限';
  $('accessTitle').textContent=running?'下轮权限 · 本轮仍为'+modeNames[task.mode]:'工作权限';
+ const s=selectedRoles();
+ $('editScope').textContent=(s.executor?'仅 '+names[s.executor]:'仅主持人')+' 可修改所选目录，额外命令权限逐次确认。';
+ $('fullScope').textContent=s.executor?'仅 '+names[s.executor]+' 可在沙盒外执行命令、联网和部署，无需逐次确认。其他参与者只读。'
+  :'所选参与者均可修改项目外文件、联网和执行命令。无需逐次确认。';
  for(const b of holder.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
 }
 const folded=new Set();
 const drafts=new Map();
-const catalogs={codex:null,agy:null};
-const defaultEfforts={codex:[],agy:[]};
+const catalogs=Object.fromEntries(agentKeys.map(k=>[k,null]));
+const defaultEfforts=Object.fromEntries(agentKeys.map(k=>[k,[]]));
 const effortNames={none:'None',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'XHigh（极高）',max:'Max',ultra:'Ultra',persistent:'Persistent'};
 let modelDraft=null,participantDraft=null,newTaskDefaults=null;
 function participants(){
- if(participantDraft)return participantDraft==='both'?Object.keys(catalogs):[participantDraft];
- return task?.participants||Object.keys(catalogs)
+ return participantDraft||task?.participants||agentKeys
 }
 function toggleModels(open){
  if(open)toggleAccess(false);
@@ -91,8 +115,9 @@ function modelSummary(){
   const level=effort==='xhigh'?'极高':effortNames[effort];
   return name+(level?' · '+level:'')
  }).join('  /  ');
- for(const k of Object.keys(catalogs))$(k+'Badge').hidden=!keys.includes(k);
- $('modelMode').textContent=solo?'仅 '+names[keys[0]]:'双方协作';
+ for(const k of agentKeys)$(k+'Badge').hidden=!keys.includes(k);
+ const {executor}=selectedRoles();
+ $('modelMode').textContent=solo?'仅 '+names[keys[0]]:executor?names[executor]+' 执行':'共同协作';
  $('modelBrief').textContent=narrowFooter.matches&&!solo
    ?text.replace(/\bGPT-(\d+(?:\.\d+)*)-/gi,'$1 ').replace(/\bGemini \d+(?:\.\d+)*[ -]/gi,'')
    :text;
@@ -101,15 +126,20 @@ function modelSummary(){
  $('modelToggle').disabled=submitting;
 }
 function routing(){
- const keys=participants(),solo=keys.length===1, choice=solo?keys[0]:'both';
- for(const b of document.querySelectorAll('[data-participants]')){
-  b.setAttribute('aria-pressed',String(b.dataset.participants===choice));
-  b.disabled=submitting;
- }
+ const s=selectedRoles(),keys=s.participants,solo=keys.length===1;
+ DuoRoles.picker($('participants'),{all:agentKeys,names,icon,settings:s,locked:!!task,disabled:submitting,onChange:change=>{
+  if(change.participants){
+   participantDraft=change.participants;scheduleDraft=change.schedule;$('shareHistory').checked=false
+  }
+  executorDraft=change.executor;
+  showModels();inputs()
+ }});
  $('models').classList.toggle('solo',solo);
- $('calls').textContent=solo?'直接回答 · 1 次调用':'讨论与验收 · 8–10 次调用';
- $('welcome').dataset.speaker=choice;
- $('headline').textContent=solo?'想问 '+names[choice]+' 什么？':'这次一起解决什么？';
+ $('roleHint').textContent=solo?'再选一个图标可开启协作':s.executor?'点图标选人，点角色切换执行人':task?'点图标选人，原主持人保持不变':'点图标选人，点角色切换主持人';
+ const n=keys.length;
+ $('calls').textContent=solo?'直接回答 · 1 次调用':s.executor?'执行与复核 · '+(2*n)+'–'+(3*n)+' 次调用':'讨论与验收 · 8–10 次调用';
+ $('welcome').dataset.speaker=solo?keys[0]:'both';
+ $('headline').textContent=solo?'想问 '+names[keys[0]]+' 什么？':'这次一起解决什么？';
  const pending=keys.filter(k=>task?.pendingHistory?.includes(k));
  $('sync').hidden=!pending.length;
  if(!pending.length)$('shareHistory').checked=false;
@@ -119,7 +149,7 @@ function routing(){
 }
 function selectedSettings(key){
  if(modelDraft?.[key])return modelDraft[key];
- if(!task&&newTaskDefaults)return newTaskDefaults[key];
+ if(!task&&newTaskDefaults?.[key])return newTaskDefaults[key];
  const model=task?.models?.[key]||'';
  // Older tasks stored the complete Antigravity CLI ID, including its level.
  if(key==='agy'&&model&&!task.efforts?.agy&&!modelInfo(key,model)){
@@ -151,7 +181,7 @@ function showEffort(key){
  menu.disabled=submitting||!participants().includes(key)||(!levels.length&&menu.options.length===1);
  menu.title=!model&&key==='codex'?'跟随 CLI 时仅列出所有 Codex 模型共有的强度':menu.selectedOptions[0]?.text||'';
 }
-function showModels(keys=Object.keys(catalogs)){
+function showModels(keys=agentKeys){
  routing();
  for(const key of keys){
   const menu=$(key+'Model'), rows=catalogs[key], id=selectedSettings(key).model;
@@ -216,13 +246,14 @@ function help(){
  const p=dialog('如何使用 AgentDuo');
  const sections=[
  ['窗口与快捷键','⌘N 新建任务，⌘F 查找项目或任务，⌃⌘S 显示或隐藏侧栏。按 ⌘+ 或 ⌘− 调整对话字号，⌘0 还原。按回车发送，Shift + 回车换行。⇧⌘E 导出对话。'],
- ['选择本轮参与者','点击输入框底部的模型按钮，切换双方协作或单独提问，并调整模型和思考强度。选“仅 Codex”或“仅 Antigravity”只调用一次所选模型，另一端无需登录。'],
- ['并行或串行','在输入框下方手动选择。并行让双方同时分析，适合看截图和问答。串行让双方轮流执行，适合改文件。运行中切换在下轮生效。主持人综合交付，另一方独立验收。通常共调用 8 次，需修订时共 10 次。'],
+ ['选择本轮参与者','点击输入框底部的模型按钮，点图标选人，并调整模型和思考强度。选“仅 Codex”或“仅 Antigravity”只调用一次所选模型，另一端无需登录。'],
+ ['指定执行人','点 AI 图标选择参与者，再点「只读评审」将该 AI 设为执行人。执行人先列计划，核实质疑后执行，其他参与者只读质疑和验收。必要时再修订和复核一次。完全访问时只有执行人可写入和按要求部署。'],
+ ['并行或串行','需要两份独立方案时，可在输入框下方切换。并行让双方同时分析，串行让双方轮流执行。运行中切换在下轮生效。主持人综合交付，另一方独立验收。'],
  ['模型与思考强度','新任务使用 GPT-6.3-Astra 极高和 Gemini 4 Neon High。可为当前任务更换模型和强度，追问时会沿用上次选择。“跟随 CLI”沿用命令行设置。左下角的刷新按钮可更新列表。'],
  ['Antigravity 执行过程','在“全部讨论”里点击工具行，可查看命令、参数、返回结果和错误。回复上方的“执行过程”可以随时展开。详情仅存本机，分享前请检查是否包含敏感信息。'],
  ['项目与文件夹','点击输入框左下角的文件夹按钮，可多选目录。主文件夹决定历史分组，项目旁的加号可新建任务。追问时可以调整附加文件夹。未选目录的对话放在“未分组”。'],
  ['切换工作权限','底栏可切换只读分析、项目内编辑、完全访问。新对话默认选完全访问，首次发送前需确认。运行中切换只影响下一轮。若要立即中断当前执行，请点停止任务。'],
- ['文件和命令','完全访问时，所有选中的参与者都可以在项目外修改文件、联网和执行命令。命令免审批。并行时双方都有写权限，有修改需求请选串行。项目内编辑仅原主持人可写入，需审批的命令由你确认。停止任务不会撤销已有改动。'],
+ ['文件和命令','完全访问允许在项目外修改文件、联网和执行命令，命令免审批。并行和串行的完全访问都会授权双方。需要限制写入时请选择「指定执行人」。停止任务不会撤销已有改动。'],
  ['消息与隐私','每次可附加合计 8 MiB 的 UTF-8 文本。单聊只发给所选一方。切换时可勾选补发单聊原文与附件。已有会话会保留上下文，后续回复可能引用此前信息。需要隔离内容时请新建任务并使用独立目录。历史在本机明文保存。'],
  ['查看和导出对话','右上方的“会话记录”提供原生会话入口和本地文件。点击“导出 Markdown”可将全部已保存的消息另存为 .md 文件，包含单聊和文本附件，不含工具日志和原始通信。']
  ];
@@ -233,13 +264,13 @@ function logs(){
  const p=dialog('会话记录');
  p.append(newEl('h3','','共享记录'),newEl('p','','完整讨论和原始通信保存在这台 Mac 上，两端的原生聊天各自保留收到与发出的消息。'),
  newEl('div','path',task.transcript),action('在 Finder 中显示',()=>send('reveal',{id:task.id})),action('复制完整讨论',()=>copy(task.messages.map(m=>'【'+names[m.who]+' · '+m.stage+'】\n'+m.text).join('\n\n'))),action('复制记录路径',()=>copy(task.transcript)),action('原始 JSON',()=>send('reveal',{id:task.id,raw:true})));
- for(const k of ['codex','agy']){
+ for(const k of agentKeys){
   if(!task.sessions[k]&&task.participants&&!task.participants.includes(k))continue;
   p.append(newEl('h3','',names[k]+(task.models?' · '+modelLabel(task.models[k],task.efforts?.[k]):'')));
   const sid=task.sessions[k];if(!sid){p.append(newEl('p','','尚未收到会话编号'));continue}
   p.append(newEl('div','path',sid));
   if(k==='codex'){p.append(action('在 Codex 打开',()=>send('codex',{id:task.id})))}
-  else {
+  else if(k==='agy'){
    p.append(newEl('p','','在 Antigravity 输入 @conversation，搜索本任务的编号或关键词。也可以在任务结束后复制命令，到终端继续原会话。'));
    if(task.resume)p.append(action('复制终端命令',()=>copy(task.resume)));
   }
@@ -249,7 +280,7 @@ function logs(){
 }
 function health(){
  states={};
- for(const key of Object.keys(catalogs)){
+ for(const key of agentKeys){
   $(key).className='status';$(key).textContent='检测中';catalogs[key]=null;defaultEfforts[key]=[];
  }
  showModels();send('health')
@@ -363,22 +394,22 @@ function drawRows(){
  if(prior)[...root.querySelectorAll('[data-ref]')].find(b=>b.dataset.ref===prior)?.focus({preventScroll:true});
 }
 function inputs(){
- const lead=$('lead'), mode=selectedMode();
- const keys=participants(),solo=keys.length===1;
- const chair=task?.chair||(solo?keys[0]:lead.value);
+ const mode=selectedMode(),s=selectedRoles();
+ const keys=s.participants,solo=keys.length===1;
+ const review=!!s.executor,chair=s.executor||s.chair;
  const canWrite=mode==='full'||(mode==='edit'&&keys.includes(chair));
  const serial=selectedSchedule()==='serial';
- $('intro').textContent=solo?'由所选模型直接回答，随时可以切回双方协作。'
-  :serial?'Codex 和 Antigravity 轮流执行，互相复核后交付。'
-  :'Codex 和 Antigravity 并行提案、互相质疑，再共同交付。';
+ $('intro').textContent=solo?'由所选模型直接回答，随时可以再选其他 AI。'
+  :review?DuoRoles.describe(s,names)+'。'
+  :serial?keys.map(k=>names[k]).join(' 和 ')+' 轮流执行，互相复核后交付。'
+  :keys.map(k=>names[k]).join(' 和 ')+' 并行提案、互相质疑，再共同交付。';
  drawAccess(mode);drawSchedule(solo);
  const paths=chosenFolders(), button=$('folder'), count=button.querySelector('small');
  button.querySelector('span').textContent=paths.length?baseName(paths[0]):'工作目录';
  button.title=paths.length?'管理项目文件夹\n'+paths.join('\n'):'选择项目文件夹（可多选）';
  count.hidden=paths.length<2;count.textContent='+'+(paths.length-1);
  button.disabled=submitting;
- $('leader').hidden=!!task||solo;
- const role=solo?'':names[chair]+' 主持';
+ const role=solo?'':names[chair]+(review?' 执行':' 主持');
  const access=(role?role+' · ':'')+(canWrite?modeNames[mode]:modeNames.discuss);
  $('context').textContent=task?role:'';
  $('context').title=task?access+' · '+(paths.join('\n')||task.folder):'';
@@ -393,12 +424,13 @@ function inputs(){
   :names[chair]+' 可编辑所选目录，额外权限将提示确认。')
   :mode!=='discuss'?'本轮只读，仅原主持人 '+names[chair]+' 可写入。':'仅查看和分析，不修改项目。';
  const sharing=!$('sync').hidden&&$('shareHistory').checked;
- $('notice').textContent=target+(sharing?'将补发此前单聊及附件。':'')+scope;
+ const summary=review?DuoRoles.describe(s,names)+'。'+(mode==='full'?'命令免审批。':mode==='edit'?'限项目内编辑。':'本轮仅分析。'):target+scope;
+ $('notice').textContent=(sharing?'将补发此前单聊及附件。':'')+summary;
  $('notice').classList.toggle('sharing',sharing);
- $('notice').classList.toggle('parallel-risk',!solo&&!serial&&mode==='full');
+ $('notice').classList.toggle('parallel-risk',!solo&&selectedSchedule()==='parallel'&&mode==='full');
  $('send').disabled=submitting||(!task&&!newTaskDefaults)||!$('task').value.trim();
  resizeComposer();
- $('task').placeholder=solo?'向 '+names[keys[0]]+' 提问…':task?'继续追问，双方将沿用各自的原会话…':'描述任务、预期结果和需要遵守的限制…';
+ $('task').placeholder=solo?'向 '+names[keys[0]]+' 提问…':review?'直接描述目标，无需指定执行人…':task?'继续追问，双方将沿用各自的原会话…':'描述任务、预期结果和需要遵守的限制…';
 }
 function resizeComposer(){
  const area=$('task');
@@ -460,9 +492,9 @@ function select(id){
  if(submitting)return;
  $('toast').hidden=true;
  toggleModels(false);toggleAccess(false);
- drafts.set(selected,{text:$('task').value,files,folderDraft,folderOptions,models:modelDraft,participants:participantDraft,mode:modeDraft,schedule:scheduleDraft});
+ drafts.set(selected,{text:$('task').value,files,folderDraft,folderOptions,models:modelDraft,participants:participantDraft,mode:modeDraft,schedule:scheduleDraft,executor:executorDraft});
  const draft=drafts.get(id);
- modeDraft=draft?.mode??null;scheduleDraft=draft?.schedule??null;
+ modeDraft=draft?.mode??null;scheduleDraft=draft?.schedule??null;executorDraft=draft?.executor??null;
  $('task').value=draft?.text||'';files=draft?.files||[];folderDraft=draft?.folderDraft??null;folderOptions=draft?.folderOptions||[];modelDraft=draft?.models||null;
  participantDraft=draft?.participants||null;$('shareHistory').checked=false;
  selected=id;tab='talk';renderStamp='';hide();
@@ -475,11 +507,12 @@ function dispatchTask(request){
 }
 function confirmAccess(request){
  const root=dialog('为本次对话开启完全访问？');
- const actors=request.participants.map(key=>names[key]).join(' 和 ');
- const policy=request.schedule==='serial'?'双方会轮流执行，避免同时写入。':'并行时双方都有写权限，改文件请先切换为串行。';
+ const actors=DuoRoles.writers(request).map(key=>names[key]).join(' 和 ');
+ const policy=request.executor?'可按要求部署。'+DuoRoles.others(request).map(k=>names[k]).join('、')+' 只读质疑和验收，不能写入或部署。'
+  :request.schedule==='serial'?'双方会轮流执行，避免同时写入。':'并行时双方都有写权限，改文件请先切换为串行。';
  root.append(newEl('p','',actors+' 将在本轮所有参与阶段获得完全访问权限。'+(request.participants.length>1?policy:'')),
   newEl('div','warning','可在沙盒外执行命令、联网，读取、修改或删除项目以外的文件。命令不会逐条询问，操作可能无法撤销。'),
-  newEl('p','', '授权仅在本对话有效。切换到其他档位后会清除授权。新增参与者时需要再次确认。'));
+  newEl('p','', '授权仅在本对话有效。切换到其他档位后会清除授权。新增完全访问者时需要再次确认。'));
  const buttons=newEl('div','access-actions');
  const back=action('取消',()=>{hide();$('task').focus()});
  const confirm=action('开启并发送',()=>{
@@ -500,14 +533,13 @@ function submit(){
  const keys=participants();
  for(const k of keys)if(states[k]!=='ready')return check(k);
  const models={},efforts={};
- for(const key of Object.keys(catalogs)){
+ for(const key of agentKeys){
   const {model,effort}=selectedSettings(key);
   models[key]=model;efforts[key]=effort;
  }
- const chair=task?.chair||(keys.length===1?keys[0]:$('lead').value);
- const request={id:selected,body:$('task').value,files,folder,folders,mode,chair,models,efforts,version:task?.updated,live:true,
-  participants:keys,schedule:selectedSchedule(),shareHistory:!$('sync').hidden&&$('shareHistory').checked};
- if(mode==='full'&&(task?.mode!=='full'||keys.some(k=>!task.fullAccessAgents?.includes(k))))return confirmAccess(request);
+ const request={id:selected,body:$('task').value,files,folder,folders,mode,models,efforts,version:task?.updated,live:true,
+  ...selectedRoles(),shareHistory:!$('sync').hidden&&$('shareHistory').checked};
+ if(mode==='full'&&(task?.mode!=='full'||DuoRoles.writers(request).some(k=>!task.fullAccessAgents?.includes(k))))return confirmAccess(request);
  dispatchTask(request)
 }
 // Keep the same disclosure nodes across stream updates and the handoff to history.
@@ -611,7 +643,7 @@ function entry(m,wire){
  if(outgoing){
   el.setAttribute('aria-label','你的消息');
   const route=m.participants?.length===1?' · 仅 '+names[m.participants[0]]:'';
-  const label=m.stage+route+(m.shareHistory?' · 同步单聊':'')+(m.mode?' · '+modeNames[m.mode]:'')+(scheduleNames[m.schedule]?' · '+scheduleNames[m.schedule]:'');
+  const label=m.stage+route+(m.shareHistory?' · 同步单聊':'')+(m.mode?' · '+modeNames[m.mode]:'')+(m.executor?' · '+names[m.executor]+' 执行':scheduleNames[m.schedule]?' · '+scheduleNames[m.schedule]:'');
   head.append(c,time,newEl('span',route||m.shareHistory?'recipient':'',label));
  }else{
   const a=newEl('b','avatar '+m.who);a.innerHTML=icon(m.who);
@@ -675,7 +707,7 @@ function drawLive(){
  drawApproval();
  const root=$('live');
  const rows=task?.status==='running'&&tab!=='wire'?(task.live?.rows||[]).filter(row=>
-  tab==='talk'||['直接回答','综合交付','修订交付','独立验收'].includes(row.stage)):[];
+  tab==='talk'||['直接回答','综合交付','执行交付','修订交付','独立验收'].includes(row.stage)):[];
  const signature=JSON.stringify([task?.id,...rows.map(row=>[row.who,row.stage,row.time])]);
  if(root.dataset.key!==signature){
   root.dataset.key=signature;root.replaceChildren();
@@ -718,7 +750,7 @@ function draw(){
  $('sampleFooter').hidden=!task?.sample;
  $('sample').classList.toggle('selected',!!task?.sample);
  $('stop').hidden=active!==selected;
- $('progress').textContent=running?task.detail+' · '+modeNames[task.mode]:'';
+ $('progress').textContent=running?task.detail+' · '+modeNames[task.activeMode||task.mode]:'';
  showModels();inputs();if(!open){drawLive();return}
  for(const b of document.querySelectorAll('[data-tab]')){
   const chosen=b.dataset.tab===tab;
@@ -738,7 +770,7 @@ function draw(){
  if(tab==='result'){
   const lastUser=rows.map(m=>m.who).lastIndexOf('user');
   rows=rows.slice(lastUser+1);
-  const last=rows.map(m=>['直接回答','综合交付','修订交付'].includes(m.stage)).lastIndexOf(true);
+  const last=rows.map(m=>['直接回答','综合交付','执行交付','修订交付'].includes(m.stage)).lastIndexOf(true);
   rows=last<0?[]:rows.slice(last)
  }
  if(tab==='wire')rows=task.exchanges||[];
@@ -776,8 +808,8 @@ window.receive=data=>{
    if(data.started){
     $('toast').hidden=true;
     drafts.delete(selected);
-    if(!selected)drafts.set(null,{participants:participantDraft});
-    participantDraft=null;modeDraft=null;scheduleDraft=null;$('shareHistory').checked=false;
+    if(!selected)drafts.set(null,{participants:participantDraft,executor:data.task.executor});
+    participantDraft=null;modeDraft=null;scheduleDraft=null;executorDraft=null;$('shareHistory').checked=false;
     modelDraft=null;submitting=false;selected=data.task.id;folderDraft=null;folderOptions=[];files=[];$('task').value='';tab='talk';renderStamp='';
     folded.delete(rootsOf(data.task)[0]||'');
    }
@@ -853,7 +885,7 @@ $('grip').onmousedown=()=>send('drag');$('find').oninput=drawRows;
 $('folder').onclick=()=>chosenFolders().length||folderOptions.length?projectFolders():send('pickFolder');$('attach').onclick=()=>send('pickFiles');
 for(const b of document.querySelectorAll('[data-schedule]'))b.onclick=()=>{
  if(submitting||b.dataset.schedule===selectedSchedule())return;
- scheduleDraft=b.dataset.schedule;inputs();
+ scheduleDraft=b.dataset.schedule;routing();inputs();
  if(task?.status==='running')toast('下轮将使用「'+scheduleNames[scheduleDraft]+'」，本轮执行方式不变。')
 };
 $('mode').onclick=()=>toggleAccess($('accessMenu').hidden);
@@ -861,7 +893,7 @@ for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
  modeDraft=b.dataset.mode;toggleAccess(false);inputs();$('mode').focus();
  if(task?.status==='running')toast('下轮将使用「'+modeNames[modeDraft]+'」，本轮权限不变。')
 };
-$('lead').onchange=inputs;$('send').onclick=submit;$('task').oninput=inputs;
+$('send').onclick=submit;$('task').oninput=inputs;
 $('stop').onclick=()=>send('stop',{id:selected});
 $('modelToggle').onclick=()=>toggleModels($('modelPanel').hidden);
 $('modelDone').onclick=()=>{toggleModels(false);$('task').focus()};
@@ -872,12 +904,7 @@ function closeModelsOutside(e){
 }
 document.addEventListener('pointerdown',closeModelsOutside);
 document.addEventListener('focusin',closeModelsOutside);
-for(const b of document.querySelectorAll('[data-participants]'))b.onclick=()=>{
- if(submitting||b.getAttribute('aria-pressed')==='true')return;
- participantDraft=b.dataset.participants;$('shareHistory').checked=false;
- showModels();inputs();
-};
-for(const key of Object.keys(catalogs)){
+for(const key of agentKeys){
  $(key).onclick=()=>check(key);
  $(key+'Model').onchange=e=>{
   const model=e.target.value, info=modelInfo(key,model), previous=selectedSettings(key).effort;
