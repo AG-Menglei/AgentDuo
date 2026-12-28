@@ -230,7 +230,7 @@ class CodexStream(InteractiveStream):
 
     def start(self):
         return packet(id=1, method="initialize", params={
-            "clientInfo": {"name": "agentduo", "title": "AgentDuo", "version": "1.6.0"}})
+            "clientInfo": {"name": "agentduo", "title": "AgentDuo", "version": "1.6.1"}})
 
     def response(self, event):
         if event.get("id") != self.waiting or self.waiting is None:
@@ -361,7 +361,7 @@ class AntigravityStream(InteractiveStream):
 
     def start(self):
         return self.send(1, "initialize", protocolVersion=1, clientCapabilities={},
-                         clientInfo={"name": "AgentDuo", "version": "1.6.0"})
+                         clientInfo={"name": "AgentDuo", "version": "1.6.1"})
 
     def response(self, event):
         if event.get("id") != self.waiting:

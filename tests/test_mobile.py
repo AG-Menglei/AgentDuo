@@ -2,6 +2,7 @@
 import http.client
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import ssl
 import subprocess
@@ -16,6 +17,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import duo
 import remote
 import room
+
+
+class TailscaleCommands(unittest.TestCase):
+    def test_status_forces_cli_without_shell_environment(self):
+        me = dict(UserID=1, ID="mac", DNSName="desk.test.ts.net.", TailscaleIPs=["100.64.0.1"])
+        response = json.dumps(dict(BackendState="Running", Self=me, CertDomains=["desk.test.ts.net"]))
+        with patch.dict(os.environ, {"HOME": "/example"}, clear=True), \
+                patch.object(remote, "tailscale", return_value="/example/Tailscale"), \
+                patch.object(subprocess, "run") as run:
+            run.return_value.stdout = response.encode()
+            self.assertEqual(remote.network()[:2], ("100.64.0.1", "desk.test.ts.net"))
+            self.assertEqual(run.call_args.args[0], ["/example/Tailscale", "status", "--json"])
+            self.assertEqual(run.call_args.kwargs["env"], {"HOME": "/example", "TAILSCALE_BE_CLI": "1"})
+            self.assertNotIn("TAILSCALE_BE_CLI", os.environ)
+
+    def test_cert_also_uses_cli_without_changing_parent(self):
+        with patch.dict(os.environ, {"TAILSCALE_BE_CLI": "0"}), \
+                patch.object(remote, "tailscale", return_value="/example/Tailscale"), \
+                patch.object(subprocess, "run") as run, patch.object(ssl, "SSLContext") as context:
+            remote.certificate("desk.test.ts.net")
+            self.assertEqual(run.call_args.args[0][:2], ["/example/Tailscale", "cert"])
+            self.assertEqual(run.call_args.kwargs["env"]["TAILSCALE_BE_CLI"], "1")
+            self.assertEqual(run.call_args.kwargs["stdout"], subprocess.DEVNULL)
+            self.assertEqual(os.environ["TAILSCALE_BE_CLI"], "0")
+            context.return_value.load_cert_chain.assert_called_once()
+
+    def test_status_errors_distinguish_local_failures_without_leaking_output(self):
+        with patch.object(remote, "tailscale", side_effect=ValueError("未找到 Tailscale")):
+            with self.assertRaisesRegex(ValueError, "未找到 Tailscale"):
+                remote.network()
+        with patch.object(remote, "tailscale", return_value="/example/Tailscale"), \
+                patch.object(subprocess, "run") as run:
+            run.return_value.stdout = b"The Tailscale GUI failed to start: Another instance is already running."
+            with self.assertRaisesRegex(ValueError, "JSON") as error:
+                remote.network()
+            self.assertNotIn("GUI", str(error.exception))
+            for problem, message in [(PermissionError(), "执行权限"), (subprocess.TimeoutExpired("status", 6), "超时"),
+                                     (subprocess.CalledProcessError(2, "status"), "退出码 2")]:
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                    run.side_effect = problem
+                    remote.network()
 
 
 class Phone(unittest.TestCase):

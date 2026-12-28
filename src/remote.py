@@ -1,6 +1,7 @@
 """Phone companion. The desktop owns the listener, device grants and shared runner."""
 import ipaddress
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
@@ -98,13 +99,27 @@ def tailscale():
     return cli
 
 
+def run_tailscale(*args, timeout, stdout=subprocess.DEVNULL):
+    # On macOS the GUI and CLI share a binary. Finder launches have no shell
+    # environment, so explicitly select the CLI for status and certificate calls.
+    return subprocess.run([tailscale(), *args], env={**os.environ, "TAILSCALE_BE_CLI": "1"},
+                          stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL,
+                          check=True, timeout=timeout)
+
+
 def network():
     try:
-        result = subprocess.run([tailscale(), "status", "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, check=True, timeout=6)
+        result = run_tailscale("status", "--json", stdout=subprocess.PIPE, timeout=6)
+    except subprocess.TimeoutExpired:
+        raise ValueError("读取 Tailscale 状态超时，请在 Tailscale 中确认已连接后重试。") from None
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f"Tailscale 状态查询失败（退出码 {exc.returncode}），请检查本机 Tailscale 是否已启动。") from None
+    except OSError:
+        raise ValueError("无法运行 Tailscale 命令，请检查本机的安装位置和执行权限。") from None
+    try:
         status = json.loads(result.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        raise ValueError("读取 Tailscale 失败，请检查连接后重试。") from None
+    except ValueError:
+        raise ValueError("Tailscale 没有返回有效的 JSON 状态，请检查本机的 Tailscale 命令行工具。") from None
     return topology(status)
 
 
@@ -115,9 +130,8 @@ def certificate(domain):
     try:
         with tempfile.TemporaryDirectory(prefix="agentduo-tls-") as folder:
             cert, key = Path(folder) / "cert.pem", Path(folder) / "key.pem"
-            subprocess.run([tailscale(), "cert", "--min-validity=336h", "--cert-file", str(cert),
-                            "--key-file", str(key), domain], check=True, timeout=110,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            run_tailscale("cert", "--min-validity=336h", "--cert-file", str(cert),
+                          "--key-file", str(key), domain, timeout=110)
             context.load_cert_chain(cert, key)
     except (OSError, subprocess.SubprocessError):
         raise ValueError("无法取得 HTTPS 证书，请检查 Tailscale 的证书设置和网络后重试。") from None
