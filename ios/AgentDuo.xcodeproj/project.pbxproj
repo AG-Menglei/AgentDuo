@@ -6,13 +6,15 @@
 	objects = {
 		AA1000000000000000000001 = {isa = PBXBuildFile; fileRef = AA2000000000000000000001; };
 		AA1000000000000000000002 = {isa = PBXBuildFile; fileRef = AA2000000000000000000002; };
+		AA1000000000000000000003 = {isa = PBXBuildFile; fileRef = AA2000000000000000000005; };
+		AA2000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDirectory.swift; sourceTree = "<group>"; };
 		AA2000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDuo.swift; sourceTree = "<group>"; };
 		AA2000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA2000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA2000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = AgentDuo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA3000000000000000000001 = {
 			isa = PBXGroup;
-			children = (AA2000000000000000000001, AA2000000000000000000002, AA2000000000000000000003, AA3000000000000000000002);
+			children = (AA2000000000000000000001, AA2000000000000000000005, AA2000000000000000000002, AA2000000000000000000003, AA3000000000000000000002);
 			sourceTree = "<group>";
 		};
 		AA3000000000000000000002 = {
@@ -45,7 +47,7 @@
 			projectRoot = "";
 			targets = (AA4000000000000000000001);
 		};
-		AA6000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA1000000000000000000001); runOnlyForDeploymentPostprocessing = 0; };
+		AA6000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA1000000000000000000001, AA1000000000000000000003); runOnlyForDeploymentPostprocessing = 0; };
 		AA6000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		AA6000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AA1000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
 		AA7000000000000000000001 = {
@@ -63,13 +65,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = AgentDuo;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.agentduo.mobile.$(DEVELOPMENT_TEAM:lower)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -82,13 +84,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = AgentDuo;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.agentduo.mobile.$(DEVELOPMENT_TEAM:lower)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;

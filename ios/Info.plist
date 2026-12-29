@@ -4,6 +4,8 @@
 <dict>
     <key>AgentDuoHost</key>
     <string>$(AGENTDUO_HOST)</string>
+    <key>AgentDuoDevices</key>
+    <string>$(AGENTDUO_DEVICES)</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>通过 Tailscale 私网连接你在 Mac 上运行的 AgentDuo。</string>
 </dict>
